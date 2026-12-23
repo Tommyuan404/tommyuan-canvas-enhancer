@@ -10,6 +10,10 @@ import { CanvasEnhancerSettings } from './types';
 import { PopupMenuUI } from './ui/popup';
 import { parseColorList } from './utils/colors';
 import {
+  normalizeDomainModeMaxFont,
+  normalizeDomainModeThreshold,
+} from './canvas/domain-mode';
+import {
   ALIGN_ACTIONS,
   migrateLegacyAlignShortcuts,
   normalizeShortcutSequence,
@@ -41,6 +45,18 @@ export default class CanvasEnhancerPlugin extends Plugin {
       this.app.workspace.onLayoutReady(() => this.manager.syncCanvases());
     }
 
+    // 领域模式的标题适配字号取决于实际字体度量：样式、主题或字体就绪后重新测量一次。
+    const refreshDomainFits = () => {
+      try {
+        this.manager?.invalidateDomainFits();
+      } catch {
+        /* ignore */
+      }
+    };
+    this.registerEvent(this.app.workspace.on('css-change', refreshDomainFits));
+    activeDocument.fonts?.ready.then(refreshDomainFits).catch(() => undefined);
+    window.setTimeout(refreshDomainFits, 250);
+
     registerCommands(this);
     registerSelectionMenu(this);
 
@@ -63,18 +79,27 @@ export default class CanvasEnhancerPlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const loaded = ((await this.loadData()) || {}) as Record<string, unknown>;
-    // v0.4.0 移除了聚焦模式：清理旧版 data.json 中遗留的两个设置字段。
-    let removedLegacyFocusSettings = false;
-    for (const key of ['enableFocusMode', 'focusOpacity']) {
+    // 清理已移除的旧设置：v0.4.0 的聚焦模式，以及领域模式重做前针对卡片标题的首行回退选项。
+    let removedLegacySettings = false;
+    for (const key of ['enableFocusMode', 'focusOpacity', 'domainModePlainTextFallback']) {
       if (Object.prototype.hasOwnProperty.call(loaded, key)) {
         delete loaded[key];
-        removedLegacyFocusSettings = true;
+        removedLegacySettings = true;
       }
     }
     this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
     this.settings.language = normalizeSettingsLanguage(this.settings.language);
     this.settings.toolbarOrder = normalizeToolbarOrder(this.settings.toolbarOrder);
     this.settings.customColors = parseColorList(this.settings.customColors);
+    this.settings.enableZoomIndicator = this.settings.enableZoomIndicator !== false;
+    this.settings.enableDomainMode = this.settings.enableDomainMode !== false;
+    this.settings.domainModeKeepNativeLabels = this.settings.domainModeKeepNativeLabels !== false;
+    this.settings.domainModeThreshold = normalizeDomainModeThreshold(
+      this.settings.domainModeThreshold,
+    );
+    this.settings.domainModeMaxFontSize = normalizeDomainModeMaxFont(
+      this.settings.domainModeMaxFontSize,
+    );
     const rawShortcuts =
       loaded.alignShortcuts &&
       typeof loaded.alignShortcuts === 'object' &&
@@ -91,7 +116,7 @@ export default class CanvasEnhancerPlugin extends Plugin {
       shortcuts[action.id] = normalizeShortcutSequence(shortcuts[action.id] || '');
     }
     this.settings.alignShortcuts = shortcuts;
-    if (removedLegacyFocusSettings || migrated.changed) await this.saveData(this.settings);
+    if (removedLegacySettings || migrated.changed) await this.saveData(this.settings);
   }
 
   async saveSettings(): Promise<void> {

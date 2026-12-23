@@ -95,6 +95,16 @@ export interface CanvasEnhancerSettings {
   wheelZoomInvert: boolean;
   /** 允许越过原生的最远缩小限制，缩到足以看见整张白板 */
   enableExtendedZoomOut: boolean;
+  /** 在白板视图左下角实时显示当前画布的缩放百分比 */
+  enableZoomIndicator: boolean;
+  /** 领域模式：缩远时把原生分组标题居中显示在各自范围中央，放大后恢复原生画布 */
+  enableDomainMode: boolean;
+  /** 进入领域模式的缩放阈值（百分比，1–100）：当前缩放不高于该值时切换 */
+  domainModeThreshold: number;
+  /** 领域模式显示居中大标题时，是否同时保留原生彩色左上角分组标签（默认 true） */
+  domainModeKeepNativeLabels: boolean;
+  /** 分组大标题在屏幕上的目标字号上限（px），实际字号还会自动适配分组范围 */
+  domainModeMaxFontSize: number;
   /** 高清导出 PNG 的仓库内目标文件夹；留空表示每次使用系统保存对话框 */
   hdExportFolder: string;
   /** 高清导出 PNG 的文件名模板；不含 .png 扩展名 */

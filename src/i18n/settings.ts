@@ -43,6 +43,12 @@ export interface SettingsText {
   wheelZoom: SettingCopy;
   invertWheelZoom: SettingCopy;
   extendedZoomOut: SettingCopy;
+  zoomIndicator: SettingCopy;
+  domainModeHeading: string;
+  domainMode: SettingCopy;
+  domainModeKeepNativeLabels: SettingCopy;
+  domainModeThreshold: SettingCopy;
+  domainModeMaxFontSize: SettingCopy;
   highResExportHeading: string;
   highResExportFolder: SettingCopy;
   highResExportFolderPlaceholder: string;
@@ -190,6 +196,27 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     extendedZoomOut: {
       name: '继续缩小查看全局',
       desc: '原生白板最远只能缩到 6.25%。开启后，滚轮、缩放减号以及「缩放至适合」可继续越过原生的最远缩小限制，最多再留出覆盖整张白板所需的余量；不会修改任何卡片或连线。关闭后恢复原生缩放范围。',
+    },
+    zoomIndicator: {
+      name: '左下角显示缩放倍率',
+      desc: '开启后（默认开启），在每个白板视图的左下角实时显示当前画布的缩放百分比，例如 19.8%、100%、6.25%。拖动滚轮、点击缩放按钮、使用快捷键、缩放动画以及「缩放至适合」时读数都会同步变化；只是只读浮层，不拦截鼠标、不参与缩放计算，也不会改动白板内容。关闭后隐藏。',
+    },
+    domainModeHeading: '领域模式',
+    domainMode: {
+      name: '领域模式（缩远看分组结构，放大看内容）',
+      desc: '缩小画布时，按 Obsidian 原生「创建分组」的标题来阅读结构：当画布缩放比例不超过设定阈值时，所有有标题的原生分组——不管是第几层、有没有嵌套在内——都同时把标题以大字居中显示在各自范围的中央，并暂时隐藏最外层分组内的卡片内容，方便缩远看整体结构。阈值只此一个，统一控制外层与所有内层：缩到阈值以内大家一起出现，放大超过阈值大家一起收起并立即完全恢复原生画布，不会出现“先只显示外层、放大后才换成内层”的分段切换。未命名的分组不产生标题；普通文件节点、文本节点自身不会成为领域标题。原生彩色左上角分组标签是否与居中大标题同时显示，由下方选项控制。只改变显示方式，不会修改任何分组、卡片或连线数据。',
+    },
+    domainModeKeepNativeLabels: {
+      name: '同时显示原生分组左上角标题',
+      desc: '默认开启：领域模式显示居中大标题时，同时保留 Obsidian 原生彩色左上角分组标签（包括外层与各层嵌套子分组），便于同时辨认分组颜色与完整层级。代价是：每个正在显示大标题的分组都会在左上角和中央各出现一次同名标题。关闭后只保留居中大标题，所有原生左上角分组标签暂时隐藏，画面更简洁。',
+    },
+    domainModeThreshold: {
+      name: '缩到多小开始显示大标题',
+      desc: '控制画布缩小到什么程度，才开始把分组标题变成居中大字。这里填的是画布的缩放百分比：数字越小，代表画布要缩得越小。比如填 50%，就是把画布缩到一半或更小时显示大标题，重新放大超过 50% 就马上恢复原样；填 30% 要缩得更小才出现；填 80% 稍微缩一点就会出现。这个数值统一控制所有层级：只要不超过它，最外层和所有嵌套内层分组的大标题同时显示；一超过，全部一起收起，没有单独的“内层阈值”。可以拖动滑块，也可以直接在滑块右边的输入框填写数字：填完按回车或点别处生效，超出 1%–100% 会自动调整到边界并取整。',
+    },
+    domainModeMaxFontSize: {
+      name: '居中大标题最大有多大（像素）',
+      desc: '控制居中显示的大标题在屏幕上最大有多大，单位是像素（px），默认 32 px。可以理解为“大字的尺寸上限”：数字越大，字越大，填 16 大约就是最高 16 像素，填 32 比它大一倍。可以拖动滑块，也可以直接在滑块右边的输入框填写数字：填完按回车或点别处生效，超出 16–128 会自动调整到边界并取整。它和画布本身的缩放互相抵消，所以缩远时字不会跟着变得看不见。所有分组大标题都固定显示成一行，不会换行；标题太长，或者分组框太窄、太矮时，字会自动缩小来放进框里，所以实际显示可能比这个上限小，这是正常的。',
     },
     highResExportHeading: '高清导出',
     highResExportFolder: {
@@ -342,6 +369,27 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     extendedZoomOut: {
       name: 'Zoom out further for a full overview',
       desc: "Obsidian Canvas normally stops zooming out at 6.25%. When enabled, the mouse wheel, the zoom-out button, and Zoom to fit can go beyond that native minimum, leaving just enough extra room to see the entire canvas. No cards or edges are modified. Turn this off to restore the native zoom limit.",
+    },
+    zoomIndicator: {
+      name: 'Show zoom percentage in the bottom-left corner',
+      desc: 'Enabled by default. Each canvas view shows its current zoom percentage in real time at the bottom-left corner, for example 19.8%, 100%, or 6.25%. The reading follows mouse-wheel zooming, zoom buttons, shortcuts, zoom animations, and Zoom to fit. It is a read-only overlay: it never intercepts the pointer, never affects zoom calculations, and never modifies canvas content. Turn this off to hide it.',
+    },
+    domainModeHeading: 'Domain mode',
+    domainMode: {
+      name: 'Domain mode (group structure when zoomed out, content when zoomed in)',
+      desc: 'When you zoom out, read the canvas through the titles of native Obsidian groups: whenever the canvas zoom is at or below the configured threshold, every labeled native group — outermost or nested at any depth — simultaneously shows its title in large type at the center of its own range. Card contents inside the outermost groups are temporarily hidden so the overall structure stands out. That single threshold governs every level: zoom to or below it and all outer and inner titles appear together; zoom past it and all of them disappear together as the fully native canvas returns immediately. There is no separate inner threshold and no staged “outer first, inner later” switching. Unnamed groups produce no title, and file or text cards never become domain titles themselves. Whether the native colored top-left group labels stay visible alongside the centered titles is controlled by the option below. This is display-only and never changes groups, cards, or edges.',
+    },
+    domainModeKeepNativeLabels: {
+      name: 'Also show native top-left group titles',
+      desc: 'Enabled by default: while Domain mode shows centered titles, the native colored top-left group labels remain visible too, including the outermost group and nested child groups at every depth. This keeps color cues and the full hierarchy visible at a glance. The trade-off is that every labeled group showing a large centered title appears twice: once in its native top-left pill and once at the center. Turn this off to keep only the centered titles and temporarily hide every native top-left group label for a cleaner view.',
+    },
+    domainModeThreshold: {
+      name: 'Zoom threshold for entering Domain mode',
+      desc: 'Domain mode is active whenever the current canvas zoom is at or below this percentage. For example, 50% means centered group titles appear at half zoom or further out, and the fully native canvas returns as soon as you zoom past 50%. Lower values wait until you are further out; higher values switch earlier. This single value governs every nesting level: at or below it, the outermost and all nested inner group titles appear together; above it, all disappear together. There is no separate threshold for inner groups. Drag the slider or type a number directly into the box to its right; press Enter or click elsewhere to apply. Values outside 1%–100% are rounded and clamped to the range.',
+    },
+    domainModeMaxFontSize: {
+      name: 'Maximum group title font size',
+      desc: 'The target upper limit for the on-screen size of group titles in pixels (default 32 px). In Domain mode the title counteracts canvas zoom so its on-screen size never exceeds this value. Drag the slider or type a number directly into the box to its right; press Enter or click elsewhere to apply. Values outside 16–128 are rounded and clamped to the range. Every group title always stays on a single line and never wraps. When a title is long or the group range is too narrow or too short, the font automatically shrinks so the title fits inside the group, so the actual on-screen size may be smaller than this limit. Raise this for larger titles, or lower it to make long titles smaller.',
     },
     highResExportHeading: 'High-resolution export',
     highResExportFolder: {

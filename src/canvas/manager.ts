@@ -45,9 +45,17 @@ import {
 import { CanvasMinimap } from './minimap';
 import { CanvasSearchPanel } from './search';
 import {
+  DomainGroupNode,
+  buildDomainGroupTree,
+  normalizeDomainModeMaxFont,
+  normalizeDomainModeThreshold,
+  readDomainGroupLabel,
+} from './domain-mode';
+import {
   extendedMinZoom,
   fitZoomForCanvas,
   fitZoomForBounds,
+  formatZoomPercentage,
   HARD_MIN_ZOOM,
   NATIVE_MIN_ZOOM,
   needsNativeZoomBypass,
@@ -111,6 +119,26 @@ export interface CanvasState {
   pointerHandler?: ((ev: Event) => void) | null;
   groupKeyScope?: Scope | null;
   groupKeyHandler?: KeymapEventHandler | null;
+  /** 领域模式激活期间的低频刷新定时器（捕获分组标题 / 几何变化）。 */
+  domainWatchTimer?: number | null;
+  /** 居中的分组标题浮层（直接放在 canvasEl 中，位于所有卡片之上并随画布坐标变换）。 */
+  domainLayer?: HTMLElement | null;
+  domainTitles?: Map<string, DomainTitleEntry>;
+  domainActive?: boolean;
+  /** 左下角实时缩放倍率读数。 */
+  zoomIndicatorEl?: HTMLElement | null;
+  zoomIndicatorText?: string;
+  zoomIndicatorRaf?: number | null;
+}
+
+interface DomainTitleEntry {
+  el: HTMLElement;
+  textEl: HTMLElement;
+  label: string;
+  width: number;
+  height: number;
+  /** 标题完整放入分组区域时可用的最大画布字号（px）；null 表示尚未测量。 */
+  fit: number | null;
 }
 
 interface PatchedMethod {
@@ -196,6 +224,13 @@ export class CanvasManager {
       pointerHandler: null,
       groupKeyScope: null,
       groupKeyHandler: null,
+      domainWatchTimer: null,
+      domainLayer: null,
+      domainTitles: new Map(),
+      domainActive: false,
+      zoomIndicatorEl: null,
+      zoomIndicatorText: '',
+      zoomIndicatorRaf: null,
     };
     this.states.set(canvas, state);
     this.attached.add(canvas);
@@ -262,6 +297,21 @@ export class CanvasManager {
       }
       try {
         manager.syncGroupLockDecorations(canvas);
+      } catch (err) {
+        manager.reportError(err);
+      }
+      try {
+        manager.syncDomainMode(canvas);
+      } catch (err) {
+        manager.reportError(err);
+      }
+      try {
+        manager.syncZoomIndicator(canvas);
+      } catch (err) {
+        manager.reportError(err);
+      }
+      try {
+        manager.scheduleZoomIndicatorSync(canvas);
       } catch (err) {
         manager.reportError(err);
       }
@@ -847,6 +897,10 @@ export class CanvasManager {
     }
     state.search = null;
     this.unregisterGroupKeyScope(state);
+    if (state.domainWatchTimer !== null && state.domainWatchTimer !== undefined) {
+      window.clearInterval(state.domainWatchTimer);
+      state.domainWatchTimer = null;
+    }
     if (state.wheelTarget && state.wheelHandler) {
       try {
         state.wheelTarget.removeEventListener('wheel', state.wheelHandler, true);
@@ -932,6 +986,14 @@ export class CanvasManager {
       }
     }
     try {
+      if (state.zoomIndicatorRaf !== null && state.zoomIndicatorRaf !== undefined) {
+        window.cancelAnimationFrame(state.zoomIndicatorRaf);
+        state.zoomIndicatorRaf = null;
+      }
+      state.zoomIndicatorEl?.remove();
+      state.zoomIndicatorEl = null;
+      state.zoomIndicatorText = '';
+      this.cleanupDomainMarkup(canvas, state);
       canvas.wrapperEl.classList.remove('ce-edge-highlight');
       canvas.wrapperEl.style.removeProperty('--ce-edge-dim');
       for (const node of canvas.nodes.values()) {
@@ -1218,17 +1280,43 @@ export class CanvasManager {
       if (blocked) return;
     }
 
-    const nodes = this.selectedNodes(canvas).filter((n) => canvas.nodes.get(n.id) === n);
-    if (!nodes.length) return;
+    const selected = this.selectedNodes(canvas).filter((n) => canvas.nodes.get(n.id) === n);
+    if (!selected.length) return;
     const pos =
       typeof canvas.posFromEvt === 'function' ? canvas.posFromEvt(ev) : null;
     if (!pos || !isFinite(pos.x) || !isFinite(pos.y)) return;
+
+    // 分组不能只移动边框：与原生拖动一致，同时带上分组当前包含的节点（含嵌套分组）。
+    // 走 canvas.getContainingNodes 还能沿用分组锁定的成员解析规则。
+    const nodes: CanvasNodeLike[] = [];
+    const seen = new Set<string>();
+    const addNode = (node: CanvasNodeLike | undefined): void => {
+      if (!node || seen.has(node.id) || canvas.nodes.get(node.id) !== node) return;
+      seen.add(node.id);
+      nodes.push(node);
+    };
+    for (const node of selected) {
+      addNode(node);
+      if (!isGroupNode(node)) continue;
+      try {
+        const bbox = node.getBBox?.() ?? {
+          minX: node.x,
+          minY: node.y,
+          maxX: node.x + node.width,
+          maxY: node.y + node.height,
+        };
+        const contained = canvas.getContainingNodes?.(bbox) ?? [];
+        for (const member of contained) addNode(member);
+      } catch (err) {
+        this.reportError(err);
+      }
+    }
 
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
-    for (const n of nodes) {
+    for (const n of selected) {
       minX = Math.min(minX, n.x);
       minY = Math.min(minY, n.y);
       maxX = Math.max(maxX, n.x + n.width);
@@ -1496,6 +1584,7 @@ export class CanvasManager {
     this.syncGroupKeyScope(canvas, state);
     this.applySettingsVars(canvas);
     this.syncGroupLockDecorations(canvas);
+    this.syncZoomIndicator(canvas);
 
     state.selNodeIds.clear();
     state.selEdgeIds.clear();
@@ -1511,6 +1600,7 @@ export class CanvasManager {
     for (const node of canvas.nodes.values()) {
       this.applyNode(node);
     }
+    this.syncDomainMode(canvas);
     for (const edge of canvas.edges.values()) {
       this.applyEdge(edge, state);
     }
@@ -1544,6 +1634,348 @@ export class CanvasManager {
       if (!el) continue;
       el.classList.toggle('ce-edge-connected', connected);
       el.classList.toggle('ce-edge-selected', selected);
+    }
+  }
+
+  /* ----------------------------- 领域模式 ----------------------------- */
+
+  private ensureDomainLayer(canvas: CanvasLike, state: CanvasState): HTMLElement {
+    let layer = state.domainLayer ?? null;
+    if (layer && layer.parentElement === canvas.canvasEl) return layer;
+    layer?.remove();
+    const doc = canvas.wrapperEl?.ownerDocument ?? activeDocument;
+    layer = doc.createElement('div');
+    layer.className = 'ce-domain-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    canvas.canvasEl.appendChild(layer);
+    state.domainLayer = layer;
+    state.domainTitles?.clear();
+    return layer;
+  }
+
+  private ensureDomainTitle(
+    layer: HTMLElement,
+    state: CanvasState,
+    group: DomainGroupNode,
+  ): DomainTitleEntry {
+    const titles: Map<string, DomainTitleEntry> =
+      state.domainTitles ?? (state.domainTitles = new Map<string, DomainTitleEntry>());
+    let entry = titles.get(group.id);
+    if (!entry) {
+      const doc = layer.ownerDocument;
+      const el = doc.createElement('div');
+      el.className = 'ce-domain-group-title';
+      const textEl = doc.createElement('span');
+      textEl.className = 'ce-domain-group-title-text';
+      textEl.textContent = group.label;
+      el.appendChild(textEl);
+      layer.appendChild(el);
+      entry = {
+        el,
+        textEl,
+        label: group.label,
+        width: group.width,
+        height: group.height,
+        fit: null,
+      };
+      titles.set(group.id, entry);
+    } else {
+      if (entry.label !== group.label) {
+        entry.label = group.label;
+        entry.textEl.textContent = group.label;
+        entry.fit = null;
+      }
+      if (entry.width !== group.width || entry.height !== group.height) {
+        entry.width = group.width;
+        entry.height = group.height;
+        entry.fit = null;
+      }
+    }
+    entry.el.style.transform = `translate(${group.x}px, ${group.y}px)`;
+    entry.el.style.width = `${group.width}px`;
+    entry.el.style.height = `${group.height}px`;
+    if (entry.fit === null) entry.el.style.removeProperty('--ce-domain-fit-size');
+    else entry.el.style.setProperty('--ce-domain-fit-size', `${entry.fit}px`);
+    return entry;
+  }
+
+  /** 二分测量分组标题以单行完整放入其区域时的最大画布字号，并按标题、尺寸缓存。 */
+  private measureDomainTitleFit(entry: DomainTitleEntry): boolean {
+    const textEl = entry.textEl;
+    const view = entry.el.ownerDocument.defaultView;
+    if (view) {
+      const style = view.getComputedStyle(entry.el);
+      // 样式表尚未生效或标题当前不可见时不缓存，下一帧 / 下一次定时检查再测。
+      if (style.display !== 'flex' || style.position !== 'absolute') return false;
+    }
+    const textStyle = view?.getComputedStyle(textEl);
+    if (textStyle && textStyle.whiteSpace !== 'nowrap') return false;
+    const maxHeight = entry.height * 0.86;
+    const maxWidth = entry.width * 0.88;
+    let low = 1;
+    // 只受分组自身宽高约束，不设固定像素上限；否则超大的外层分组会被误判为只能放固定大小的字。
+    let high = Math.max(1, Math.floor(Math.min(entry.width, entry.height)));
+    textEl.style.fontSize = `${high}px`;
+    if (textEl.offsetHeight === 0 || textEl.offsetWidth === 0) {
+      textEl.style.removeProperty('font-size');
+      return false;
+    }
+
+    let best = 1;
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      textEl.style.fontSize = `${mid}px`;
+      const fits =
+        textEl.offsetHeight <= maxHeight + 0.5 && textEl.offsetWidth <= maxWidth + 1;
+      if (fits) {
+        best = mid;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+    textEl.style.removeProperty('font-size');
+    entry.fit = best;
+    entry.el.style.setProperty('--ce-domain-fit-size', `${best}px`);
+    return true;
+  }
+
+  private nodeInsideDomainGroup(node: CanvasNodeLike, group: DomainGroupNode): boolean {
+    const tolerance = 0.5;
+    return (
+      node.x >= group.x - tolerance &&
+      node.y >= group.y - tolerance &&
+      node.x + node.width <= group.x + group.width + tolerance &&
+      node.y + node.height <= group.y + group.height + tolerance
+    );
+  }
+
+  /** 移除标题浮层、原生节点上的领域模式类名与缩放变量，恢复完全原生的显示。 */
+  private cleanupDomainMarkup(canvas: CanvasLike, state: CanvasState): void {
+    if (!state.domainActive && !state.domainLayer) return;
+    state.domainLayer?.remove();
+    state.domainLayer = null;
+    state.domainTitles?.clear();
+    state.domainActive = false;
+    canvas.wrapperEl?.classList.remove('ce-domain-active', 'ce-domain-hide-native-labels');
+    try {
+      for (const node of canvas.nodes.values()) {
+        node.nodeEl?.classList.remove('ce-domain-managed', 'ce-domain-content-hidden');
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /** 重新测量分组标题的适配字号：主题、字体或样式表在挂载后变化时调用。 */
+  invalidateDomainFits(): void {
+    for (const canvas of Array.from(this.attached)) {
+      const state = this.states.get(canvas);
+      if (!state?.domainActive || !state.domainTitles) continue;
+      let changed = false;
+      for (const entry of state.domainTitles.values()) {
+        entry.fit = null;
+        entry.el.style.removeProperty('--ce-domain-fit-size');
+        changed = true;
+      }
+      if (changed) {
+        try {
+          canvas.requestFrame?.();
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+
+  /** 领域模式激活期间低频重新同步，捕获分组标题编辑、移动与缩放。 */
+  private startDomainWatch(canvas: CanvasLike): void {
+    const canvasState = this.states.get(canvas);
+    if (!canvasState || canvasState.domainWatchTimer !== null) return;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- Timer callbacks need a stable manager reference.
+    const manager = this;
+    const win = canvas.wrapperEl?.ownerDocument?.defaultView ?? window;
+    const timer = win.setInterval(() => {
+      if (manager.states.get(canvas) !== canvasState) {
+        win.clearInterval(timer);
+        return;
+      }
+      if (!canvas.wrapperEl?.classList.contains('ce-domain-active')) return;
+      try {
+        manager.syncDomainMode(canvas);
+      } catch (err) {
+        manager.reportError(err);
+      }
+    }, 200);
+    canvasState.domainWatchTimer = timer;
+  }
+
+  private stopDomainWatch(canvas: CanvasLike): void {
+    const canvasState = this.states.get(canvas);
+    if (!canvasState || canvasState.domainWatchTimer === null) return;
+    window.clearInterval(canvasState.domainWatchTimer);
+    canvasState.domainWatchTimer = null;
+  }
+
+  private getRenderedScale(canvas: CanvasLike): number | null {
+    if (typeof canvas.scale === 'number' && Number.isFinite(canvas.scale) && canvas.scale > 0) {
+      return canvas.scale;
+    }
+    if (typeof canvas.zoom === 'number' && Number.isFinite(canvas.zoom)) {
+      return Math.pow(2, canvas.zoom);
+    }
+    return null;
+  }
+
+  /**
+   * 领域模式：缩到阈值以内时，所有有标题的原生分组（最外层与任意嵌套内层）同时把标题居中显示
+   * 在各自范围中央；放大超过同一个阈值后全部撤下，立即完全恢复原生画布。
+   * 所有处理都是临时浮层，不改动任何节点数据。
+   */
+  private syncDomainMode(canvas: CanvasLike): void {
+    const state = this.states.get(canvas);
+    const wrapper = canvas.wrapperEl;
+    if (!state || !wrapper) return;
+    const settings = this.plugin.settings;
+    const scale = this.getRenderedScale(canvas);
+    const threshold = normalizeDomainModeThreshold(settings.domainModeThreshold) / 100;
+    const active =
+      !!settings.enableDomainMode && scale !== null && scale <= threshold + 1e-9;
+    if (!active || scale === null) {
+      this.cleanupDomainMarkup(canvas, state);
+      this.stopDomainWatch(canvas);
+      return;
+    }
+
+    wrapper.classList.add('ce-domain-active');
+    wrapper.classList.toggle(
+      'ce-domain-hide-native-labels',
+      settings.domainModeKeepNativeLabels === false,
+    );
+    state.domainActive = true;
+    this.startDomainWatch(canvas);
+    const layer = this.ensureDomainLayer(canvas, state);
+    const maxFont = normalizeDomainModeMaxFont(settings.domainModeMaxFontSize);
+    const desired = maxFont / scale;
+    layer.style.setProperty('--ce-domain-desired-font', `${desired.toFixed(2)}px`);
+
+    const groups: DomainGroupNode[] = [];
+    for (const node of canvas.nodes.values()) {
+      if (!isGroupNode(node)) continue;
+      const label = readDomainGroupLabel(node);
+      if (!label) continue;
+      const width = Math.max(0, Number(node.width) || 0);
+      const height = Math.max(0, Number(node.height) || 0);
+      if (!(width > 0 && height > 0)) continue;
+      groups.push({
+        id: node.id,
+        label,
+        x: node.x,
+        y: node.y,
+        width,
+        height,
+        area: width * height,
+        parent: null,
+        children: [],
+        depth: 0,
+      });
+    }
+    const roots = buildDomainGroupTree(groups);
+    const labeledIds = new Set(groups.map((group) => group.id));
+
+    // 标记有标题的分组用于居中标题；是否同时保留原生彩色左上角标签由设置决定。
+    // 最外层领域内的普通卡片内容暂时隐藏，只保留结构区域。
+    for (const node of canvas.nodes.values()) {
+      const host = node.nodeEl;
+      if (!host) continue;
+      if (isGroupNode(node)) {
+        host.classList.remove('ce-domain-content-hidden');
+        host.classList.toggle('ce-domain-managed', labeledIds.has(node.id));
+      } else {
+        host.classList.remove('ce-domain-managed');
+        let inside = false;
+        for (const root of roots) {
+          if (this.nodeInsideDomainGroup(node, root)) {
+            inside = true;
+            break;
+          }
+        }
+        host.classList.toggle('ce-domain-content-hidden', inside);
+      }
+    }
+
+    const titles: Map<string, DomainTitleEntry> =
+      state.domainTitles ?? (state.domainTitles = new Map<string, DomainTitleEntry>());
+    for (const [id, entry] of Array.from(titles.entries())) {
+      if (labeledIds.has(id)) continue;
+      entry.el.remove();
+      titles.delete(id);
+    }
+    for (const group of groups) {
+      const entry = this.ensureDomainTitle(layer, state, group);
+      entry.el.classList.add('is-visible');
+    }
+    // 同一个缩放阈值统一控制全部层级：进入领域模式后，外层与所有嵌套内层分组的大标题同时显示。
+    for (const group of groups) {
+      const entry = titles.get(group.id);
+      if (!entry) continue;
+      if (entry.fit === null) this.measureDomainTitleFit(entry);
+    }
+  }
+
+  /* ----------------------- 左下角缩放倍率 ----------------------- */
+
+  /**
+   * 原生缩放动画在 requestFrame 的下一帧回调里才写入最终缩放值，
+   * 因此额外排一次帧后同步，确保动画停止时读数精确落在最终倍率而不是上一帧。
+   */
+  private scheduleZoomIndicatorSync(canvas: CanvasLike): void {
+    const state = this.states.get(canvas);
+    if (!state || state.zoomIndicatorRaf !== null) return;
+    const win = canvas.wrapperEl?.ownerDocument?.defaultView ?? window;
+    state.zoomIndicatorRaf = win.requestAnimationFrame(() => {
+      state.zoomIndicatorRaf = null;
+      if (this.states.get(canvas) !== state) return;
+      try {
+        this.syncZoomIndicator(canvas);
+      } catch (err) {
+        this.reportError(err);
+      }
+    });
+  }
+
+  /**
+   * 在白板视图左下角同步当前渲染缩放倍率。
+   * 直接读取每帧的 canvas.scale（缺失时回退到 2^zoom），因此滚轮、按钮、快捷键、
+   * 缩放动画与“缩放至适合”都会实时更新；读数只是浮层，不参与任何缩放计算。
+   */
+  private syncZoomIndicator(canvas: CanvasLike): void {
+    const state = this.states.get(canvas);
+    if (!state) return;
+    const enabled = this.plugin.settings.enableZoomIndicator !== false;
+    let el = state.zoomIndicatorEl ?? null;
+    if (!enabled) {
+      el?.remove();
+      state.zoomIndicatorEl = null;
+      state.zoomIndicatorText = '';
+      return;
+    }
+    const host = canvas.view?.contentEl ?? canvas.wrapperEl;
+    if (!host) return;
+    if (!el || !el.isConnected || el.parentElement !== host) {
+      el?.remove();
+      const doc = host.ownerDocument ?? activeDocument;
+      el = doc.createElement('div');
+      el.className = 'ce-zoom-indicator';
+      el.setAttribute('aria-label', '当前画布缩放倍率');
+      host.appendChild(el);
+      state.zoomIndicatorEl = el;
+      state.zoomIndicatorText = '';
+    }
+    const text = formatZoomPercentage(this.getRenderedScale(canvas));
+    if (state.zoomIndicatorText !== text) {
+      el.textContent = text;
+      state.zoomIndicatorText = text;
     }
   }
 

@@ -1,9 +1,19 @@
 import { App, getLanguage, PluginSettingTab, Setting, setIcon } from 'obsidian';
-import type { SettingDefinitionItem } from 'obsidian';
+import type { SettingDefinitionItem, SliderComponent } from 'obsidian';
 import type CanvasEnhancerPlugin from './main';
 import { CanvasEnhancerSettings, ToolbarActionId } from './types';
 import { DEFAULT_CUSTOM_COLORS, parseColorList } from './utils/colors';
 import { ALIGN_ACTIONS, normalizeShortcutSequence } from './canvas/align';
+import {
+  DOMAIN_MODE_DEFAULT_MAX_FONT,
+  DOMAIN_MODE_DEFAULT_THRESHOLD,
+  DOMAIN_MODE_MAX_MAX_FONT,
+  DOMAIN_MODE_MAX_THRESHOLD,
+  DOMAIN_MODE_MIN_MAX_FONT,
+  DOMAIN_MODE_MIN_THRESHOLD,
+  normalizeDomainModeMaxFont,
+  normalizeDomainModeThreshold,
+} from './canvas/domain-mode';
 import { normalizeExportFolder } from './features/high-res-export';
 import {
   DEFAULT_TOOLBAR_ORDER,
@@ -45,6 +55,11 @@ export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   enableWheelZoom: true,
   wheelZoomInvert: false,
   enableExtendedZoomOut: true,
+  enableZoomIndicator: true,
+  enableDomainMode: true,
+  domainModeThreshold: DOMAIN_MODE_DEFAULT_THRESHOLD,
+  domainModeKeepNativeLabels: true,
+  domainModeMaxFontSize: DOMAIN_MODE_DEFAULT_MAX_FONT,
   hdExportFolder: '',
   hdExportFileName: 'Pasted image {yyyyMMddHHmmss}',
   inheritEdgeColor: true,
@@ -54,6 +69,58 @@ export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   enableAlignShortcuts: true,
   alignShortcuts: { ...DEFAULT_ALIGN_SHORTCUTS },
 };
+
+interface DomainNumberInputOptions {
+  inputEl: HTMLInputElement;
+  min: number;
+  max: number;
+  ariaLabel: string;
+  getSlider: () => SliderComponent | null;
+  getValue: () => number;
+  setValue: (value: number) => void;
+  normalize: (value: unknown) => number;
+  save: () => Promise<void>;
+}
+
+/**
+ * 把紧跟滑块右侧的输入框绑定为可直接填写的数值框：
+ * 回车或失去焦点时提交，自动取整并限制到允许范围，同时把滑块移到对应位置并保存。
+ */
+function bindDomainNumberInput(options: DomainNumberInputOptions): void {
+  const { inputEl, normalize, getSlider, getValue } = options;
+  inputEl.type = 'number';
+  inputEl.min = String(options.min);
+  inputEl.max = String(options.max);
+  inputEl.step = '1';
+  inputEl.inputMode = 'numeric';
+  inputEl.addClass('ce-domain-number-input');
+  inputEl.setAttribute('aria-label', options.ariaLabel);
+  inputEl.value = String(normalize(getValue()));
+
+  inputEl.addEventListener('focus', () => inputEl.select());
+  inputEl.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      inputEl.blur();
+    }
+  });
+  inputEl.addEventListener('change', () => {
+    const raw = inputEl.value.trim();
+    const parsed = raw === '' ? Number.NaN : Number(raw);
+    if (!Number.isFinite(parsed)) {
+      inputEl.value = String(normalize(getValue()));
+      return;
+    }
+    const next = normalize(parsed);
+    inputEl.value = String(next);
+    getSlider()?.setValue(next);
+    if (next === getValue()) return;
+    options.setValue(next);
+    void options.save().catch((err: unknown) => {
+      console.error('[Canvas Enhancer] domain mode number input', err);
+    });
+  });
+}
 
 export class CanvasEnhancerSettingTab extends PluginSettingTab {
   plugin: CanvasEnhancerPlugin;
@@ -470,6 +537,119 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
           await save();
         }),
       );
+
+    new Setting(containerEl)
+      .setName(t.zoomIndicator.name)
+      .setDesc(t.zoomIndicator.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.enableZoomIndicator !== false).onChange(async (value) => {
+          settings.enableZoomIndicator = value;
+          await save();
+        }),
+      );
+
+    /* ---------------- 领域模式 ---------------- */
+    new Setting(containerEl).setName(t.domainModeHeading).setHeading();
+
+    new Setting(containerEl)
+      .setName(t.domainMode.name)
+      .setDesc(t.domainMode.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.enableDomainMode).onChange(async (value) => {
+          settings.enableDomainMode = value;
+          await save();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName(t.domainModeKeepNativeLabels.name)
+      .setDesc(t.domainModeKeepNativeLabels.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.domainModeKeepNativeLabels !== false).onChange(async (value) => {
+          settings.domainModeKeepNativeLabels = value;
+          await save();
+        }),
+      );
+
+    let thresholdSlider: SliderComponent | null = null;
+    let thresholdNumberInput: HTMLInputElement | null = null;
+    const thresholdSetting = new Setting(containerEl)
+      .setName(t.domainModeThreshold.name)
+      .setDesc(t.domainModeThreshold.desc)
+      .addSlider((slider) => {
+        thresholdSlider = slider;
+        slider
+          .setLimits(DOMAIN_MODE_MIN_THRESHOLD, DOMAIN_MODE_MAX_THRESHOLD, 1)
+          .setValue(normalizeDomainModeThreshold(settings.domainModeThreshold))
+          .onChange(async (value) => {
+            settings.domainModeThreshold = normalizeDomainModeThreshold(value);
+            if (thresholdNumberInput) {
+              thresholdNumberInput.value = String(settings.domainModeThreshold);
+            }
+            await save();
+          });
+      })
+      .addText((text) => {
+        thresholdNumberInput = text.inputEl;
+        bindDomainNumberInput({
+          inputEl: text.inputEl,
+          min: DOMAIN_MODE_MIN_THRESHOLD,
+          max: DOMAIN_MODE_MAX_THRESHOLD,
+          ariaLabel: t.domainModeThreshold.name,
+          getSlider: () => thresholdSlider,
+          getValue: () => settings.domainModeThreshold,
+          setValue: (value) => {
+            settings.domainModeThreshold = value;
+          },
+          normalize: normalizeDomainModeThreshold,
+          save,
+        });
+      });
+    thresholdSetting.controlEl.addClass('ce-domain-setting-control');
+    thresholdSetting.controlEl.createSpan({
+      cls: 'ce-domain-setting-unit',
+      text: '%',
+    });
+
+    let maxFontSlider: SliderComponent | null = null;
+    let maxFontNumberInput: HTMLInputElement | null = null;
+    const maxFontSetting = new Setting(containerEl)
+      .setName(t.domainModeMaxFontSize.name)
+      .setDesc(t.domainModeMaxFontSize.desc)
+      .addSlider((slider) => {
+        maxFontSlider = slider;
+        slider
+          .setLimits(DOMAIN_MODE_MIN_MAX_FONT, DOMAIN_MODE_MAX_MAX_FONT, 1)
+          .setValue(normalizeDomainModeMaxFont(settings.domainModeMaxFontSize))
+          .onChange(async (value) => {
+            settings.domainModeMaxFontSize = normalizeDomainModeMaxFont(value);
+            if (maxFontNumberInput) {
+              maxFontNumberInput.value = String(settings.domainModeMaxFontSize);
+            }
+            await save();
+          });
+      })
+      .addText((text) => {
+        maxFontNumberInput = text.inputEl;
+        bindDomainNumberInput({
+          inputEl: text.inputEl,
+          min: DOMAIN_MODE_MIN_MAX_FONT,
+          max: DOMAIN_MODE_MAX_MAX_FONT,
+          ariaLabel: t.domainModeMaxFontSize.name,
+          getSlider: () => maxFontSlider,
+          getValue: () => settings.domainModeMaxFontSize,
+          setValue: (value) => {
+            settings.domainModeMaxFontSize = value;
+          },
+          normalize: normalizeDomainModeMaxFont,
+          save,
+        });
+      });
+    maxFontSetting.controlEl.addClass('ce-domain-setting-control');
+    maxFontSetting.controlEl.createSpan({
+      cls: 'ce-domain-setting-unit',
+      text: 'px',
+    });
 
     /* ---------------- 高清导出 ---------------- */
     new Setting(containerEl).setName(t.highResExportHeading).setHeading();

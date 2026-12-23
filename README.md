@@ -11,6 +11,8 @@
 - **节点与连线样式**：节点可设圆形、菱形、六边形，边框可设虚线、点线、无边框及粗细；连线可设虚线、波浪线、流动虚线和粗细；新拖出的连线可继承起点节点的颜色；可扩充原生颜色选择器。
 - **布局与连接**：所选节点可网格整理；可翻转连线方向、选择相连节点并逐层扩展；`Alt` + 点击空白处可移动所选节点；`Ctrl+G` / `Cmd+G` 可快速把所选节点创建为原生分组。
 - **高亮与导航**：选中节点时高亮关联连线；右下角可折叠小地图；可用滚轮以鼠标位置为中心缩放，并可突破原生的最远缩小限制查看整张白板。
+- **左下角缩放倍率**：每个白板视图左下角实时显示当前缩放百分比，滚轮、按钮、快捷键、缩放动画与「缩放至适合」都会同步更新；只是只读浮层，不拦截鼠标、不参与缩放。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 滚轮缩放 → 左下角显示缩放倍率** 中关闭（默认开启）。
+- **领域模式（缩远看分组结构，放大看内容）**：开启后（默认开启），缩小画布到设定阈值以内时，按 Obsidian 原生「创建分组」的标题阅读结构：所有有标题的分组——无论最外层还是任意嵌套内层——都在同一时刻以大字居中显示在各自范围的中央，暂时隐藏最外层分组内的卡片内容；未命名分组不产生标题，普通文件／文本节点自身也不会成为领域标题。一个阈值统一控制全部层级：只要缩放不超过它，外层和内层大标题同时出现；放大超过它，全部一起收起并立即完全恢复原生画布，没有单独的内层阈值或分段切换。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 领域模式** 中调节开关、“缩到多小开始显示大标题”（%）、是否同时显示原生左上角分组标题与“居中大标题最大有多大（像素）”。「同时显示原生分组左上角标题」默认开启：原生彩色小标签（包括外层与各层嵌套子分组）与居中大标题并存，方便辨认颜色和完整层级，代价是每个显示大标题的分组都会同时出现左上角小标签与中央大标题两个同名标题；关闭后只保留居中标题，左上角原生标签隐藏。所有居中大标题始终单行显示、不换行；标题太长或分组范围太小会自动缩小字号来放进分组内。只改变显示，不改动任何分组、卡片或连线数据。
 - **白板内精确搜索**：在白板中按 `Ctrl+F` / `Cmd+F` 打开，默认按字面量匹配并统计数量，支持区分大小写、全词和正则表达式；可搜索卡片文字、Markdown 正文、连线标签、分组标签与链接，并在小地图和画布上标记命中位置。
 - **高清 PNG 导出**：将所选内容以最高 2 倍倍率导出为 PNG，超大选区会自动降低倍率；可指定仓库内保存文件夹及带日期、时间、白板名称占位符的文件名，不覆盖旧文件。
 - **自定义对齐快捷键**：可自行设置按键序列，快速执行对齐、排列、分布和拉伸。
@@ -28,6 +30,14 @@
 
 这里按本地发布日期记录每个日期新增的功能。
 
+### 2026-12-24 · v0.10.0
+
+- **领域模式（缩远看分组结构）**：缩到设定阈值以内时，原生「创建分组」的标题以大字居中显示在各自范围中央，并暂时隐藏最外层分组内的卡片内容；外层与任意嵌套内层使用同一个阈值，同时出现、同时收起，放大超过阈值立即完全恢复原生画布。未命名分组与普通文件／文本节点不参与。支持同时保留原生彩色左上角分组标题；居中大标题始终单行、过长自动缩小，极小分组也不再溢出边界。
+- **左下角实时缩放倍率**：每个白板视图左下角显示当前缩放百分比，滚轮、按钮、快捷键、缩放动画与「缩放至适合」实时同步，扩展缩小范围也能精确显示；只读浮层，不拦截鼠标、不改数据。可在「滚轮缩放」设置中关闭。
+- **领域模式设置**：提供「缩到多小开始显示大标题」「居中大标题最大有多大（像素）」「同时显示原生分组左上角标题」等选项；数值项同时支持拖动滑块和直接在右侧输入框填写数字，自动取整、限制范围并保存。
+- **Alt 点击移动分组修复**：只选中分组时不再只移动外框，会带上分组当前包含的嵌套分组与文本节点一起移动，并继续遵守分组成员锁定规则。
+- **文档更新**：中英文 README 补充领域模式、缩放倍率与设置说明。
+
 ### 2026-12-24 · v0.9.0
 
 - **设置页语言切换**：设置页最顶部新增「界面语言」，可选择跟随 Obsidian、简体中文或 English；切换后立即生效并保存，所有设置项和新增功能的说明都提供中英文。
@@ -40,7 +50,7 @@
 
 ## About
 
-Enhance Obsidian Canvas with richer node and edge styles, text splitting and merging, locked group membership, practical layout tools, a collapsible minimap, precise in-canvas search, high-resolution PNG export, and customizable plugin toolbar order.
+Enhance Obsidian Canvas with richer node and edge styles, a semantic Domain mode that centers nested group titles when zoomed out, a live zoom percentage indicator, text splitting and merging, locked group membership, practical layout tools, a collapsible minimap, precise in-canvas search, high-resolution PNG export, and customizable plugin toolbar order.
 
 The plugin works locally inside Obsidian. Its settings page supports English and Simplified Chinese: it follows Obsidian's interface language by default, and you can change it from **Language** at the top of the settings page. Other on-screen controls are currently in Simplified Chinese.
 
@@ -84,6 +94,17 @@ The plugin works locally inside Obsidian. Its settings page supports English and
 - Show a collapsible minimap of the whole canvas in the bottom-right corner. Click or drag it to move around the canvas.
 - Scroll the mouse wheel to zoom around the pointer instead of panning vertically. This is optional and its direction can be reversed.
 - Zoom out beyond Obsidian Canvas's native minimum when you need a full overview of a large board.
+- Each canvas view shows its live zoom percentage in a compact read-only badge at the bottom-left corner. Wheel zooming, buttons, shortcuts, animations, and Zoom to fit all update it in real time without intercepting pointer input. Disable it under **Settings → Community plugins → Tommyuan Canvas Enhancer → Wheel zoom → Show zoom percentage in the bottom-left corner** (enabled by default).
+
+### Domain mode
+
+- Zoomed-out group structure, zoomed-in content. Domain mode works on the titles of native Obsidian groups (the ones created with **Create group**), not on file or text cards. When the canvas zoom is at or below the configured threshold, every labeled group is represented by a large title centered in its own group range; card contents inside the outermost groups are temporarily hidden, leaving the structural regions and their titles. Unnamed groups produce no title, and file or text cards never become domain titles themselves.
+- One threshold governs every nesting level. At or below the configured zoom, the outermost and all nested inner group titles are displayed at the same time; zoom past it and every centered title disappears together as the fully native canvas returns. There is no separate inner threshold and no staged hand-off from outer titles to inner titles.
+- Titles counteract canvas zoom so they stay legible while zoomed out, and never exceed the configured on-screen maximum font size. Every centered title always stays on a single line and never wraps; long titles or small ranges automatically shrink to fit inside the group.
+- **Also show native top-left group titles** is enabled by default: native colored top-left labels, including the outermost group and nested child groups at every depth, coexist with the centered titles. This makes group colors and the full hierarchy easy to read at a glance; the trade-off is that every labeled group showing a large centered title appears twice, once in its native top-left pill and once at the center. Turn this option off to keep only the centered titles and hide all native top-left labels while Domain mode is active.
+- Configure the feature under **Settings → Community plugins → Tommyuan Canvas Enhancer → Domain mode**: toggle it on or off, choose whether native top-left group titles stay visible alongside centered titles, set the zoom threshold (%) for entering Domain mode, and set the maximum group-title font size in pixels. It is enabled by default, is display-only, and never modifies groups, cards, edges, or any other canvas data.
+
+
 
 ### In-canvas search
 
@@ -150,6 +171,7 @@ Open any Canvas board. The plugin adds controls to the native selection menu for
 | Search the canvas | Press `Ctrl+F` / `Cmd+F`, or select the search icon near the minimap. |
 | Quickly group selected nodes | Press `Ctrl+G` / `Cmd+G`. |
 | Move selected nodes to a point | Hold `Alt` and click empty canvas space. |
+| See group structure when zoomed out | Zoom out to the Domain mode threshold: outermost and all nested inner group titles appear centered at the same time. Zoom back past the threshold to restore the native canvas. Adjust the threshold and maximum group-title font size in Domain mode settings. |
 | Lock or unlock a group’s membership | Select the group and click the lock / unlock button on the canvas toolbar. |
 | Split a text card | Select one text card, click the split icon, then choose how to split it. |
 | Merge text cards | Select two or more text cards, click the merge icon, then choose how to join them. |

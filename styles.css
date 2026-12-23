@@ -1237,3 +1237,108 @@
 .is-mobile .ce-search-preview-source {
   max-width: 38%;
 }
+
+/* =====================================================================
+   领域模式：缩远时在分组范围的中央显示分组标题，放大后恢复原生画布
+   ===================================================================== */
+.ce-domain-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2147483647;
+}
+
+.ce-domain-layer > .ce-domain-group-title {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: none;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  overflow: hidden;
+  color: var(--text-normal);
+  font-weight: 700;
+  font-style: normal;
+  line-height: 1.12;
+  text-align: center;
+  pointer-events: none;
+  user-select: none;
+  text-shadow:
+    0 1px 2px var(--background-primary),
+    0 0 4px var(--background-primary);
+  /* 目标字号按屏幕像素换算回画布坐标；再以该分组实测的单行适配字号封顶。 */
+  font-size: min(var(--ce-domain-desired-font, 32px), var(--ce-domain-fit-size, 24px));
+}
+
+.ce-domain-layer > .ce-domain-group-title.is-visible {
+  display: flex;
+}
+
+.ce-domain-group-title > .ce-domain-group-title-text {
+  display: block;
+  text-align: center;
+  /* 始终单行：标题再长也只缩小字号，不换行。 */
+  white-space: nowrap;
+}
+
+/* 关闭“同时显示原生分组左上角标题”时，才隐藏原生小标签；开启时原生彩色标签与居中大标题并存。 */
+.canvas-wrapper.ce-domain-active.ce-domain-hide-native-labels .canvas-node-group.ce-domain-managed > .canvas-group-label {
+  visibility: hidden !important;
+}
+
+/* 最外层领域内的普通卡片暂时隐藏，只留下分组结构区域与居中标题；数据本身完全不动。 */
+.canvas-wrapper.ce-domain-active .canvas-node.ce-domain-content-hidden {
+  visibility: hidden !important;
+}
+
+/* 领域模式设置项：滑块 + 可直接填写的数值输入框 + 单位 */
+.setting-item-control.ce-domain-setting-control {
+  gap: var(--size-4-2, 8px);
+}
+
+.setting-item-control input.ce-domain-number-input {
+  flex: 0 0 auto;
+  width: 62px;
+  min-width: 62px;
+  padding-inline: 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ce-domain-setting-unit {
+  flex: 0 0 auto;
+  min-width: 1.2em;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* =====================================================================
+   左下角实时缩放倍率
+   ===================================================================== */
+.ce-zoom-indicator {
+  position: absolute;
+  left: var(--size-4-3, 12px);
+  bottom: var(--size-4-3, 12px);
+  z-index: var(--layer-cover, 30);
+  box-sizing: border-box;
+  padding: 3px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  background: var(--background-secondary);
+  box-shadow: var(--shadow-s);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller, 12px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}

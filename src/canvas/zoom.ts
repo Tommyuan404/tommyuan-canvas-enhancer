@@ -69,3 +69,15 @@ export function extendedMinZoom(fitZoom: number | null): number {
 export function needsNativeZoomBypass(targetZoom: number): boolean {
   return Number.isFinite(targetZoom) && targetZoom < NATIVE_MIN_ZOOM;
 }
+
+/**
+ * 把画布线性缩放倍率格式化为左下角显示的百分比。
+ * 大于等于 100% 取整；10%–99.9% 保留至多 1 位小数；1%–9.99% 保留至多 2 位；
+ * 更小的扩展缩小范围保留 3–4 位，避免显示成 0%。多余的尾随 0 会省略。
+ */
+export function formatZoomPercentage(scale: number | null | undefined): string {
+  if (typeof scale !== 'number' || !Number.isFinite(scale) || scale <= 0) return '--';
+  const percent = scale * 100;
+  const decimals = percent >= 100 ? 0 : percent >= 10 ? 1 : percent >= 1 ? 2 : percent >= 0.01 ? 3 : 4;
+  return `${Number(percent.toFixed(decimals))}%`;
+}
