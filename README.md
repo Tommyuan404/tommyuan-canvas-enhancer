@@ -113,6 +113,8 @@ npm run build
 
 ## 中文说明
 
+作者：Tommyuan
+
 **Tommyuan Canvas Enhancer** 是一个增强 Obsidian 原生白板的插件，目前界面为简体中文，所有处理都在本地完成。
 
 主要功能：
