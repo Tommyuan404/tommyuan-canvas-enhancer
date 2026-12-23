@@ -1,7 +1,7 @@
 {
   "id": "tommyuan-canvas-enhancer",
   "name": "Tommyuan Canvas Enhancer",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "minAppVersion": "1.16.2",
   "description": "Enhance canvas boards with node shapes and borders, animated edges, linked-edge highlights, tidy layout, a collapsible minimap, precise in-canvas search, and quick grouping.",
   "author": "Tommyuan",
