@@ -99,6 +99,7 @@ Requirements: Node.js and npm.
 
 ```sh
 npm install
+npm run lint
 npm run typecheck
 npm run build
 ```

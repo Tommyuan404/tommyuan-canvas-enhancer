@@ -497,6 +497,25 @@
   background: var(--background-modifier-hover);
 }
 
+/* High-resolution PNG export */
+.ce-hd-hidden {
+  display: none !important;
+}
+
+.ce-hd-exporting {
+  top: var(--ce-hd-margin) !important;
+  right: var(--ce-hd-margin) !important;
+  bottom: var(--ce-hd-margin) !important;
+  left: var(--ce-hd-margin) !important;
+  width: auto !important;
+  height: auto !important;
+}
+
+.ce-hd-reveal-button {
+  display: block;
+  margin-top: 6px;
+}
+
 /* =====================================================================
    小地图（右侧下方悬浮概览；可点击、拖动、折叠）
    ===================================================================== */

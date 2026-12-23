@@ -50,7 +50,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
-    containerEl.createEl('h2', { text: 'Canvas Enhancer 设置' });
+    new Setting(containerEl).setName('Canvas Enhancer 设置').setHeading();
 
     const settings = this.plugin.settings;
     const save = async () => {
@@ -58,7 +58,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
     };
 
     /* ---------------- 样式 ---------------- */
-    containerEl.createEl('h3', { text: '样式增强' });
+    new Setting(containerEl).setName('样式增强').setHeading();
 
     new Setting(containerEl)
       .setName('节点样式')
@@ -140,7 +140,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       );
 
     /* ---------------- 操作 ---------------- */
-    containerEl.createEl('h3', { text: '操作增强' });
+    new Setting(containerEl).setName('操作增强').setHeading();
 
     new Setting(containerEl)
       .setName('Ctrl+G 快速分组')
@@ -221,7 +221,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       );
 
     /* ---------------- 小地图 ---------------- */
-    containerEl.createEl('h3', { text: '小地图' });
+    new Setting(containerEl).setName('小地图').setHeading();
 
     new Setting(containerEl)
       .setName('小地图')
@@ -234,7 +234,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       );
 
     /* ---------------- 白板搜索 ---------------- */
-    containerEl.createEl('h3', { text: '白板搜索' });
+    new Setting(containerEl).setName('白板搜索').setHeading();
 
     new Setting(containerEl)
       .setName('白板内精确搜索')
@@ -247,7 +247,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       );
 
     /* ---------------- 滚轮缩放 ---------------- */
-    containerEl.createEl('h3', { text: '滚轮缩放' });
+    new Setting(containerEl).setName('滚轮缩放').setHeading();
 
     new Setting(containerEl)
       .setName('滚轮缩放画布')
@@ -280,7 +280,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       );
 
     /* ---------------- 高清导出 ---------------- */
-    containerEl.createEl('h3', { text: '高清导出' });
+    new Setting(containerEl).setName('高清导出').setHeading();
 
     new Setting(containerEl)
       .setName('高清导出文件夹')
@@ -311,7 +311,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       });
 
     /* ---------------- 对齐快捷键 ---------------- */
-    containerEl.createEl('h3', { text: '对齐快捷键' });
+    new Setting(containerEl).setName('对齐快捷键').setHeading();
 
     new Setting(containerEl)
       .setName('启用对齐快捷键')

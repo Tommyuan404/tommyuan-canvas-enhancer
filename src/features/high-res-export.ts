@@ -372,11 +372,11 @@ export class HighResExporter {
         y: Number(canvas.y) || 0,
         zoom: Number(canvas.zoom) || 0,
       };
-      const hidden: Array<{ el: HTMLElement; display: string }> = [];
+      const hidden: HTMLElement[] = [];
       const hide = (el: any) => {
-        if (!el?.style) return;
-        hidden.push({ el, display: el.style.display || '' });
-        el.style.display = 'none';
+        if (!el?.classList) return;
+        hidden.push(el);
+        el.classList.add('ce-hd-hidden');
       };
       let objectUrl = '';
       let captureCanvas: HTMLCanvasElement | null = null;
@@ -385,6 +385,7 @@ export class HighResExporter {
       try {
         canvas.deselectAll?.();
         wrapper.classList.add('is-screenshotting');
+        wrapper.classList.add('ce-hd-exporting');
         doc.body.appendChild(wrapper);
         movedOut = true;
         canvas.screenshotting = true;
@@ -406,12 +407,7 @@ export class HighResExporter {
         }
 
         const margin = 5 / zoomFactor;
-        wrapper.style.top = `${margin}px`;
-        wrapper.style.left = `${margin}px`;
-        wrapper.style.right = `${margin}px`;
-        wrapper.style.bottom = `${margin}px`;
-        wrapper.style.width = 'auto';
-        wrapper.style.height = 'auto';
+        wrapper.setCssProps({ '--ce-hd-margin': `${margin}px` });
         canvas.onResize?.();
 
         const rect = wrapper.getBoundingClientRect();
@@ -510,8 +506,7 @@ export class HighResExporter {
             text: '打开所在文件夹',
             attr: { type: 'button' },
           });
-          revealButton.style.display = 'block';
-          revealButton.style.marginTop = '6px';
+          revealButton.classList.add('ce-hd-reveal-button');
           revealButton.addEventListener('click', (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
@@ -531,15 +526,15 @@ export class HighResExporter {
         }
         captureCanvas = null;
         for (let i = hidden.length - 1; i >= 0; i--) {
-          const item = hidden[i];
           try {
-            item.el.style.display = item.display;
+            hidden[i].classList.remove('ce-hd-hidden');
           } catch {
             /* ignore */
           }
         }
         try {
           wrapper.classList.remove('is-screenshotting');
+          wrapper.classList.remove('ce-hd-exporting');
           if (originalParent) {
             const before =
               originalNextSibling && originalNextSibling.parentNode === originalParent
