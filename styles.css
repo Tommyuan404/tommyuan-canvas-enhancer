@@ -238,6 +238,32 @@
 }
 
 /* ---------------------------------------------------------------------
+   分组锁定：成员组合锁定后，在分组右上角显示锁角标
+   --------------------------------------------------------------------- */
+.canvas-node-group.ce-group-locked > .ce-group-lock-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  box-shadow: var(--shadow-s, 0 1px 3px rgba(0, 0, 0, 0.3));
+  pointer-events: none;
+}
+
+.canvas-node-group.ce-group-locked > .ce-group-lock-badge .svg-icon {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.5;
+}
+
+/* ---------------------------------------------------------------------
    原生颜色面板扩展：追加更多颜色色块（换行显示在原生色块下方）
    --------------------------------------------------------------------- */
 .canvas-menu .canvas-submenu.ce-color-submenu {
@@ -270,6 +296,128 @@
 
 .ce-align-shortcuts-tip {
   margin: 4px 0 8px;
+}
+
+/* ---------------------------------------------------------------------
+   插件工具栏按钮排序
+   --------------------------------------------------------------------- */
+.ce-toolbar-order-desc {
+  max-width: 680px;
+  margin: 4px 0 10px;
+}
+
+.ce-toolbar-order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 620px;
+  margin: 0 0 10px;
+}
+
+.ce-toolbar-order-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  background: var(--background-secondary);
+  cursor: grab;
+  user-select: none;
+  transition:
+    border-color 0.12s ease,
+    background 0.12s ease,
+    opacity 0.12s ease;
+}
+
+.ce-toolbar-order-item:active {
+  cursor: grabbing;
+}
+
+.ce-toolbar-order-item.is-dragging {
+  opacity: 0.45;
+  border-style: dashed;
+}
+
+.ce-toolbar-order-item.is-drag-over {
+  border-color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+.ce-toolbar-order-handle {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  cursor: grab;
+}
+
+.ce-toolbar-order-handle .svg-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.ce-toolbar-order-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  overflow-wrap: anywhere;
+}
+
+.ce-toolbar-order-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.ce-toolbar-order-controls .ce-toolbar-order-btn {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 4px;
+  border-radius: var(--radius-s, 5px);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.ce-toolbar-order-controls .ce-toolbar-order-btn:hover:not(:disabled) {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.ce-toolbar-order-controls .ce-toolbar-order-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.ce-toolbar-order-footer {
+  display: flex;
+  justify-content: flex-end;
+  max-width: 620px;
+  margin: 0 0 18px;
+}
+
+.ce-toolbar-order-reset {
+  height: auto;
+  padding: 5px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 5px);
+  background: var(--interactive-normal);
+  color: var(--text-normal);
+  box-shadow: none;
+  font-size: var(--font-ui-smaller);
+  cursor: pointer;
+}
+
+.ce-toolbar-order-reset:hover:not(:disabled) {
+  background: var(--interactive-hover);
+}
+
+.ce-toolbar-order-reset:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* ---------------------------------------------------------------------
@@ -495,6 +643,65 @@
 .canvas-menu .ce-panel button.ce-reset-btn:hover {
   color: var(--text-normal);
   background: var(--background-modifier-hover);
+}
+
+/* ---------------------------------------------------------------------
+   拆分 / 合并节点选项面板
+   --------------------------------------------------------------------- */
+.ce-text-measure-probe {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: pre;
+}
+
+.canvas-menu .canvas-submenu.ce-panel.ce-node-ops-panel {
+  width: 260px;
+  max-width: min(260px, 82vw);
+  gap: 0;
+}
+
+.ce-node-ops-panel .ce-node-ops-title {
+  margin-bottom: 6px;
+}
+
+.ce-panel .ce-node-ops-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.canvas-menu .ce-panel button.ce-node-op-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 34px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s, 5px);
+  background: var(--interactive-normal, rgba(255, 255, 255, 0.06));
+  color: var(--text-normal);
+  box-shadow: none;
+  font-size: var(--font-ui-small);
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.canvas-menu .ce-panel button.ce-node-op-btn:hover {
+  border-color: var(--background-modifier-border);
+  background: var(--interactive-hover, var(--background-modifier-hover));
+  color: var(--text-normal);
+}
+
+.canvas-menu .ce-panel button.ce-node-op-btn:active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
 }
 
 /* High-resolution PNG export */

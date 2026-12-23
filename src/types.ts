@@ -13,6 +13,18 @@ export type NodeBorderWidth = 'medium' | 'bold' | 'extra';
 
 export type EdgeLine = 'solid' | 'dashed' | 'flow' | 'wave';
 
+/** 设置页面语言：auto 跟随 Obsidian，其余为手动指定 */
+export type SettingsLanguage = 'auto' | 'zh' | 'en';
+
+/** 本插件追加到白板浮动工具栏的按钮标识（原生按钮不参与排序）。 */
+export type ToolbarActionId =
+  | 'groupLock'
+  | 'nodeStyles'
+  | 'edgeFlip'
+  | 'splitNode'
+  | 'mergeNode'
+  | 'exportPng';
+
 export type AlignActionId =
   | 'left'
   | 'horizontalCenter'
@@ -46,6 +58,10 @@ export interface EnhancerEdgeStyle {
 export const STYLE_KEY = 'enhancer';
 
 export interface CanvasEnhancerSettings {
+  /** 设置页面显示语言；auto 跟随 Obsidian 界面语言，不支持的语言回退到英文 */
+  language: SettingsLanguage;
+  /** 插件工具栏按钮从左到右的顺序；不影响 Obsidian 原生按钮 */
+  toolbarOrder: ToolbarActionId[];
   enableNodeStyles: boolean;
   enableEdgeStyles: boolean;
   /** 在白板右下角显示可折叠的小地图 */
@@ -64,6 +80,12 @@ export interface CanvasEnhancerSettings {
   enableTidy: boolean;
   /** 在白板内按 Ctrl/Cmd + G 将所选内容创建为原生分组 */
   enableQuickGroup: boolean;
+  /** 在选中单个文本节点时提供拆分节点功能 */
+  enableSplitNode: boolean;
+  /** 在选中多个文本节点时提供合并节点功能 */
+  enableMergeNode: boolean;
+  /** 允许在画布工具栏锁定分组：固定成员组合，而不是锁定位置 */
+  enableGroupLock: boolean;
   tidyGap: number;
   /** 0 表示自动 */
   tidyColumns: number;
@@ -124,8 +146,10 @@ export interface CanvasNodeLike {
   canvas: CanvasLike;
   getData(): CanvasRecord;
   setData(data: CanvasRecord): void;
+  setText?(text: string): void;
   moveTo(pos: { x: number; y: number }): void;
   moveAndResize?(rect: { x: number; y: number; width: number; height: number }): void;
+  attach?(): void;
   render(): void;
   select(): void;
   deselect(): void;
@@ -216,6 +240,8 @@ export interface CanvasLike {
   /** 原生 Canvas 内部方法：当前视口对应的画布坐标范围 */
   getViewportBBox?(): CanvasBounds;
   requestSave(pushHistory?: boolean): void;
+  undo?(): unknown;
+  redo?(): unknown;
   zoomToSelection(): void;
   zoomBy?(delta: number, center?: { x: number; y: number }): void;
   zoomToBbox?(bbox: CanvasBounds): void;
@@ -226,6 +252,17 @@ export interface CanvasLike {
   domPosFromEvt?(ev: MouseEvent): { x: number; y: number };
   posFromEvt?(ev: MouseEvent): { x: number; y: number };
   addEdge?(edge: CanvasEdgeLike): void;
+  /** 原生 Canvas 内部方法：按默认尺寸创建文本节点；save/focus 设为 false 时不保存、不进入编辑 */
+  createTextNode?(options: {
+    pos: { x: number; y: number };
+    size?: { width: number; height: number };
+    position?: string;
+    text?: string;
+    save?: boolean;
+    focus?: boolean;
+  }): CanvasNodeLike;
+  /** 原生 Canvas 内部方法：移除节点及连接到它的边 */
+  removeNode?(node: CanvasNodeLike): void;
   /** 原生 Canvas 内部方法：创建分组节点，默认会保存、选中新分组并聚焦标签编辑 */
   createGroupNode?(options: {
     pos: { x: number; y: number; width: number; height: number };
@@ -241,7 +278,10 @@ export interface CanvasLike {
   isDragging?: boolean;
   nodeInteractionLayer?: CanvasInteractionLayer | null;
   selectOnly?(el: CanvasNodeLike): void;
-  config?: { minContainerDimension?: number };
+  config?: {
+    minContainerDimension?: number;
+    defaultTextNodeDimensions?: { width: number; height: number };
+  };
   options?: { snapToGrid?: boolean };
 }
 

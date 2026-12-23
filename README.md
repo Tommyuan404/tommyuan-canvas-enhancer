@@ -1,8 +1,8 @@
 # Tommyuan Canvas Enhancer
 
-Enhance Obsidian Canvas with richer node and edge styles, practical layout tools, a collapsible minimap, precise in-canvas search, and quick grouping.
+Enhance Obsidian Canvas with richer node and edge styles, text splitting and merging, locked group membership, practical layout tools, a collapsible minimap, precise in-canvas search, high-resolution PNG export, and customizable plugin toolbar order.
 
-The plugin works locally inside Obsidian. Its on-screen controls are currently in Simplified Chinese.
+The plugin works locally inside Obsidian. Its settings page supports English and Simplified Chinese: it follows Obsidian's interface language by default, and you can change it from **Language** at the top of the settings page. Other on-screen controls are currently in Simplified Chinese.
 
 ## Features
 
@@ -21,6 +21,22 @@ The plugin works locally inside Obsidian. Its on-screen controls are currently i
 - Select directly connected nodes, then repeat to expand the selection one layer at a time.
 - Hold `Alt` and click empty canvas space to move selected nodes to that position.
 - Select nodes and press `Ctrl+G` or `Cmd+G` to wrap them in a native group with 40 px padding and start naming it.
+
+### Locking group membership
+
+- Select a group and click the lock button on the canvas toolbar to lock which nodes belong to that group. A small lock badge appears at the group’s top-right corner, and the toolbar button changes to an unlock icon.
+- This locks the **combination**, not positions: individual nodes can still be rearranged. Moving the locked group brings all members captured at lock time along with it, even if one was moved outside the group rectangle.
+- If groups overlap, a locked group keeps its own members and never pulls in nodes owned by another locked group. Dragging any group respects membership locked on either side, so mixing groups cannot steal protected nodes.
+- Before locking, a group behaves natively and accepts nodes placed inside it. After locking, its membership is fixed: newly placed nodes are not absorbed until you unlock it. Unlocking restores native geometric grouping.
+- Disable or re-enable the feature under **Settings → Community plugins → Tommyuan Canvas Enhancer → Action enhancements → Lock group members**. Existing locks are kept while the feature is disabled and take effect again when re-enabled. Locking is an undoable, persistent change to the canvas.
+
+### Splitting and merging text nodes
+
+- **Split node** appears when exactly one native text card is selected. Clicking the split icon opens a small panel with three mouse-selectable choices: split by every line, split at blank lines, or split at standalone `---` lines. No groups are created.
+- Split results are independent text cards stacked directly below the original card. Each card is at least as wide as Obsidian's default new text card (250 px), grows for longer lines, and is tall enough for its wrapped text.
+- **Merge nodes** appears when two or more native text cards are selected. Its panel offers **贴着合** (join with single line breaks) and **隔着合** (join with a blank line between cards).
+- Nodes are read from top to bottom. The merged card stays at the top card's position, uses the widest selected card's width (at least the default width), and keeps the top card's color and style.
+- Both features can be disabled independently under **Settings → Community plugins → Tommyuan Canvas Enhancer → Action enhancements**. They can also be opened from the command palette, and the operations can be undone and redone with Obsidian's native history.
 
 ### Highlighting and navigation
 
@@ -47,6 +63,19 @@ The plugin works locally inside Obsidian. Its on-screen controls are currently i
 
 - Assign your own key sequences to alignment, arrangement, distribution, and stretching actions for selected nodes.
 - Each feature has its own toggle in the plugin settings, so you can keep only the tools you want. In particular, quick grouping can be disabled to restore Obsidian's normal `Ctrl+G` behavior inside a canvas.
+
+### Settings language
+
+- Switch the plugin settings page between English and Simplified Chinese from the **Language** dropdown at the very top.
+- **Follow Obsidian** is the default. It uses Simplified Chinese when Obsidian is set to a Chinese language and English for all other interface languages.
+- The language choice is saved with your plugin settings. Your existing feature settings are preserved when you switch languages.
+
+### Custom toolbar button order
+
+- Reorder only the buttons added by Canvas Enhancer from the **Plugin toolbar button order** section at the top of the plugin settings, directly below Language.
+- Drag a row by its handle, or use the up and down arrow buttons. The order is saved immediately and restored after reopening or reloading the plugin.
+- The buttons still appear or hide automatically according to the current selection and feature switches. **Reset to default order** restores the original plugin arrangement.
+- Obsidian’s native toolbar buttons are never moved or modified; the plugin’s buttons always remain in their own group after the native buttons.
 
 ## Installation
 
@@ -83,6 +112,9 @@ Open any Canvas board. The plugin adds controls to the native selection menu for
 | Search the canvas | Press `Ctrl+F` / `Cmd+F`, or select the search icon near the minimap. |
 | Quickly group selected nodes | Press `Ctrl+G` / `Cmd+G`. |
 | Move selected nodes to a point | Hold `Alt` and click empty canvas space. |
+| Lock or unlock a group’s membership | Select the group and click the lock / unlock button on the canvas toolbar. |
+| Split a text card | Select one text card, click the split icon, then choose how to split it. |
+| Merge text cards | Select two or more text cards, click the merge icon, then choose how to join them. |
 | Export as high-resolution PNG | Select the content to export and run **Export selected nodes as PNG** from the command palette or canvas menu. |
 
 Keyboard shortcuts that conflict with an input field or an open dialog are ignored, so normal typing is not interrupted.
@@ -116,7 +148,7 @@ npm run build
 
 作者：Tommyuan
 
-**Tommyuan Canvas Enhancer** 是一个增强 Obsidian 原生白板的插件，目前界面为简体中文，所有处理都在本地完成。
+**Tommyuan Canvas Enhancer** 是一个增强 Obsidian 原生白板的插件，所有处理都在本地完成。插件设置页面支持简体中文和英文：默认跟随 Obsidian 的界面语言，也可在设置页最顶部的「界面语言」中手动切换；其余操作界面目前仍为简体中文。
 
 主要功能：
 
@@ -126,6 +158,11 @@ npm run build
 - **白板内精确搜索**：在白板中按 `Ctrl+F` / `Cmd+F` 打开，默认按字面量匹配并统计数量，支持区分大小写、全词和正则表达式；可搜索卡片文字、Markdown 正文、连线标签、分组标签与链接，并在小地图和画布上标记命中位置。
 - **高清 PNG 导出**：将所选内容以最高 2 倍倍率导出为 PNG，超大选区会自动降低倍率；可指定仓库内保存文件夹及带日期、时间、白板名称占位符的文件名，不覆盖旧文件。
 - **自定义对齐快捷键**：可自行设置按键序列，快速执行对齐、排列、分布和拉伸。
+- **插件工具栏按钮排序**：设置页顶部「界面语言」下方新增排序界面，可拖动行左侧手柄或点击上下箭头，仅调整本插件追加的按钮顺序，默认依次为「锁定／解锁分组、增强样式、翻转边方向、拆分节点、合并节点、高清导出 PNG」。顺序自动保存，重开或重载后仍保留，也可一键恢复默认；按钮仍按当前选择与功能开关自动显示或隐藏，Obsidian 原生按钮的位置和顺序完全不变。
+- **锁定分组成员**：选中分组后点击工具栏锁按钮，分组右上角会出现锁角标，按钮变为解锁图标。锁定的是组合关系而非位置：成员仍可单独移动，移动分组时锁定的成员会一起移动；多个分组重叠时，无论拖动哪一方，都不会把已受保护的成员误拉走。未锁定时仍可通过位置添加节点，锁定后新增节点不再自动纳入，解锁即恢复原生行为。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强 → 锁定分组成员** 中启用或停用；停用不会删除已有锁数据。锁定、解锁支持撤销 / 重做并随白板保存。
+- **拆分节点**：选中单个原生文本卡片，点击浮动工具栏的拆分图标，在弹出的小面板中选择以每行、以空行或以独立成行的分隔符（`---`）拆分。不会创建分组；拆分结果在原位置下方依次排列，每个节点的宽度不小于新建文本节点的默认宽度（250 px），高度自动适应内容。
+- **合并节点**：选中两个或更多原生文本卡片，点击合并图标，选择「合并后，贴着合」（单换行连接）或「合并后，隔着合」（空行连接）。节点按从上到下的顺序合并，结果沿用最上方节点的位置、颜色与样式，宽度取所选节点中的最大值（不小于默认宽度）。
+- 拆分与合并可分别在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强** 中关闭，可使用 Obsidian 原生撤销 / 重做恢复操作。目前仅支持原生文本节点。
 
 安装方式：上架后可在 Obsidian 的 **设置 → 第三方插件 → 浏览** 中搜索 **Tommyuan Canvas Enhancer**；也可以从 GitHub Release 下载 `main.js`、`manifest.json`、`styles.css`，放到库的 `.obsidian/plugins/tommyuan-canvas-enhancer/` 文件夹后启用。
 

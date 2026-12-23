@@ -8,7 +8,9 @@ type BoolFeature =
   | 'enableFlipEdges'
   | 'enableSelectConnected'
   | 'enableTidy'
-  | 'enableQuickGroup';
+  | 'enableQuickGroup'
+  | 'enableSplitNode'
+  | 'enableMergeNode';
 
 export function registerCommands(plugin: CanvasEnhancerPlugin): void {
   const register = (
@@ -49,6 +51,44 @@ export function registerCommands(plugin: CanvasEnhancerPlugin): void {
   register('clear-enhancer-styles', '重置所选元素的增强样式', null, (canvas) =>
     plugin.manager.clearStyles(canvas),
   );
+
+  plugin.addCommand({
+    id: 'toggle-group-lock',
+    name: '锁定或解锁所选分组',
+    checkCallback: (checking: boolean) => {
+      if (!plugin.settings.enableGroupLock) return false;
+      const canvas = plugin.manager.getActiveCanvas();
+      if (!canvas || canvas.readonly || !plugin.manager.getGroupLockTarget(canvas)) return false;
+      if (!checking) plugin.manager.toggleGroupLock(canvas);
+      return true;
+    },
+  });
+
+  plugin.addCommand({
+    id: 'split-node',
+    name: '拆分节点',
+    checkCallback: (checking: boolean) => {
+      if (!plugin.settings.enableSplitNode) return false;
+      const canvas = plugin.manager.getActiveCanvas();
+      if (!canvas || canvas.readonly || !plugin.manager.getSplitTarget(canvas)) return false;
+      if (!checking) plugin.ui.openNodeOpsMenu(canvas, 'split');
+      return true;
+    },
+  });
+
+  plugin.addCommand({
+    id: 'merge-nodes',
+    name: '合并节点',
+    checkCallback: (checking: boolean) => {
+      if (!plugin.settings.enableMergeNode) return false;
+      const canvas = plugin.manager.getActiveCanvas();
+      if (!canvas || canvas.readonly || plugin.manager.getMergeTargets(canvas).length < 2) {
+        return false;
+      }
+      if (!checking) plugin.ui.openNodeOpsMenu(canvas, 'merge');
+      return true;
+    },
+  });
 
   plugin.addCommand({
     id: 'export-selection-hd',

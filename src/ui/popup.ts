@@ -1,7 +1,9 @@
-import { setIcon } from 'obsidian';
+import { Menu, setIcon } from 'obsidian';
 import type CanvasEnhancerPlugin from '../main';
 import { ALIGN_ACTIONS } from '../canvas/align';
+import type { MergeMode, SplitMode } from '../canvas/text-ops';
 import { getEdgeStyle, getNodeStyle, hasStyle } from '../canvas/style';
+import { normalizeToolbarOrder } from '../toolbar-order';
 import {
   CanvasElement,
   CanvasLike,
@@ -19,6 +21,13 @@ interface SwatchOption {
   value: string | undefined;
   label: string;
   icon: string;
+}
+
+type NodeOpsKind = 'split' | 'merge';
+
+interface NodeOpsAction {
+  label: string;
+  run: () => Promise<boolean>;
 }
 
 const SHAPE_OPTIONS: SwatchOption[] = [
@@ -102,6 +111,14 @@ export class PopupMenuUI {
     const settings = this.plugin.settings;
     const selNodes = mgr.selectedNodes(canvas);
     const selEdges = mgr.selectedEdges(canvas);
+    const groupLockTarget =
+      settings.enableGroupLock && !canvas.readonly ? mgr.getGroupLockTarget(canvas) : null;
+    const showSplit =
+      settings.enableSplitNode && !canvas.readonly && !!mgr.getSplitTarget(canvas);
+    const showMerge =
+      settings.enableMergeNode &&
+      !canvas.readonly &&
+      mgr.getMergeTargets(canvas).length >= 2;
 
     const showStyle =
       !canvas.readonly &&
@@ -109,12 +126,41 @@ export class PopupMenuUI {
         (settings.enableEdgeStyles && selEdges.length > 0));
     const showFlip = settings.enableFlipEdges && !canvas.readonly && selEdges.length > 0;
     const showHighResExport = selNodes.length > 0;
-    if (!showStyle && !showFlip && !showHighResExport) return;
+    if (
+      !groupLockTarget &&
+      !showStyle &&
+      !showFlip &&
+      !showSplit &&
+      !showMerge &&
+      !showHighResExport
+    ) {
+      return;
+    }
 
     const group = menu.menuEl.createDiv({ cls: 'ce-menu-group' });
 
+    if (groupLockTarget) {
+      const locked = mgr.isGroupLocked(groupLockTarget);
+      const btn = this.createMenuButton(
+        group,
+        locked ? '解锁分组' : '锁定分组',
+        locked ? 'lucide-lock-open' : 'lucide-lock',
+      );
+      btn.dataset.toolbarAction = 'groupLock';
+      btn.addClass('ce-group-lock-btn');
+      btn.classList.toggle('is-active', locked);
+      btn.setAttribute('aria-pressed', String(locked));
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        mgr.toggleGroupLock(canvas);
+        this.updateGroupLockButton(btn, mgr.isGroupLocked(groupLockTarget));
+      });
+    }
+
     if (showStyle) {
       const btn = this.createMenuButton(group, '增强样式', 'lucide-shapes');
+      btn.dataset.toolbarAction = 'nodeStyles';
       btn.addEventListener('click', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
@@ -124,11 +170,34 @@ export class PopupMenuUI {
 
     if (showFlip) {
       const btn = this.createMenuButton(group, '翻转边方向', 'lucide-flip-horizontal-2');
+      btn.dataset.toolbarAction = 'edgeFlip';
       btn.addEventListener('click', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
         this.closeStylePanel();
         mgr.reverseEdges(canvas);
+      });
+    }
+
+    if (showSplit) {
+      const btn = this.createMenuButton(group, '拆分节点', 'lucide-split');
+      btn.dataset.toolbarAction = 'splitNode';
+      btn.addClass('ce-split-node-btn');
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.toggleNodeOpsPanel(menu, btn, canvas, 'split');
+      });
+    }
+
+    if (showMerge) {
+      const btn = this.createMenuButton(group, '合并节点', 'lucide-merge');
+      btn.dataset.toolbarAction = 'mergeNode';
+      btn.addClass('ce-merge-node-btn');
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.toggleNodeOpsPanel(menu, btn, canvas, 'merge');
       });
     }
 
@@ -138,6 +207,7 @@ export class PopupMenuUI {
         '高清导出所选节点为 PNG',
         'lucide-image-down',
       );
+      btn.dataset.toolbarAction = 'exportPng';
       btn.addClass('ce-export-hd-btn');
       btn.addEventListener('click', (ev) => {
         ev.preventDefault();
@@ -145,6 +215,14 @@ export class PopupMenuUI {
         this.closeStylePanel();
         void this.plugin.highResExporter.exportSelection(canvas);
       });
+    }
+
+    // 只在插件自己的按钮组内部重排；Obsidian 原生按钮的 DOM 和顺序完全不触碰。
+    for (const actionId of normalizeToolbarOrder(settings.toolbarOrder)) {
+      const button = group.querySelector<HTMLElement>(
+        `:scope > [data-toolbar-action="${actionId}"]`,
+      );
+      if (button) group.appendChild(button);
     }
   }
 
@@ -159,6 +237,22 @@ export class PopupMenuUI {
     });
     setIcon(btn, icon);
     return btn;
+  }
+
+  private updateGroupLockButton(btn: HTMLButtonElement, locked: boolean): void {
+    btn.classList.toggle('is-active', locked);
+    btn.setAttribute('aria-label', locked ? '解锁分组' : '锁定分组');
+    btn.setAttribute('aria-pressed', String(locked));
+    setIcon(btn, locked ? 'lucide-lock-open' : 'lucide-lock');
+  }
+
+  /** 撤销/重做后由 CanvasManager 调用，使仍显示在工具栏上的锁按钮与持久化状态一致。 */
+  syncGroupLockButton(canvas: CanvasLike): void {
+    const btn = canvas.menu?.menuEl?.querySelector<HTMLButtonElement>(':scope > .ce-menu-group > .ce-group-lock-btn');
+    if (!btn) return;
+    const target = this.plugin.manager.getGroupLockTarget(canvas);
+    if (!target) return;
+    this.updateGroupLockButton(btn, this.plugin.manager.isGroupLocked(target));
   }
 
   /* ------------------------- 原生颜色面板增强 ------------------------- */
@@ -398,6 +492,10 @@ export class PopupMenuUI {
     };
     rerender();
 
+    this.installOutsideClose(panel, anchor);
+  }
+
+  private installOutsideClose(panel: HTMLElement, anchor: HTMLElement): void {
     this.outsideTimer = window.setTimeout(() => {
       const handler = (ev: PointerEvent) => {
         if (!panel.isConnected) {
@@ -410,6 +508,112 @@ export class PopupMenuUI {
       };
       this.outsideHandler = handler;
       activeDocument.addEventListener('pointerdown', handler, true);
+    }, 0);
+  }
+
+  /* -------------------------- 拆分 / 合并面板 -------------------------- */
+
+  private getNodeOpsActions(canvas: CanvasLike, kind: NodeOpsKind): NodeOpsAction[] {
+    const mgr = this.plugin.manager;
+    if (kind === 'split') {
+      const modes: Array<{ mode: SplitMode; label: string }> = [
+        { mode: 'line', label: '以每行来拆分' },
+        { mode: 'blank-line', label: '以空行来拆分' },
+        { mode: 'delimiter', label: '以分隔符（---）来拆分' },
+      ];
+      return modes.map(({ mode, label }) => ({
+        label,
+        run: () => mgr.splitNode(canvas, mode),
+      }));
+    }
+    const modes: Array<{ mode: MergeMode; label: string }> = [
+      { mode: 'tight', label: '合并后，贴着合' },
+      { mode: 'spaced', label: '合并后，隔着合' },
+    ];
+    return modes.map(({ mode, label }) => ({
+      label,
+      run: () => mgr.mergeNodes(canvas, mode),
+    }));
+  }
+
+  private runNodeOpsAction(action: NodeOpsAction): void {
+    void action.run().catch((err: unknown) => {
+      console.error('[Canvas Enhancer] node operation', err);
+    });
+  }
+
+  /** 工具栏按钮下方的小面板：只展示当前功能的选项，点击任一项立即执行。 */
+  private toggleNodeOpsPanel(
+    menu: CanvasMenuLike,
+    anchor: HTMLElement,
+    canvas: CanvasLike,
+    kind: NodeOpsKind,
+  ): void {
+    if (this.currentPanel && this.currentAnchor === anchor) {
+      this.closeStylePanel();
+      return;
+    }
+    this.closeStylePanel();
+    anchor.classList.add('is-active');
+
+    const panel = menu.menuEl.createDiv({
+      cls: 'canvas-submenu ce-panel ce-node-ops-panel',
+    });
+    this.currentPanel = panel;
+    this.currentAnchor = anchor;
+
+    const section = panel.createDiv({ cls: 'ce-panel-section' });
+    section.createDiv({
+      cls: 'ce-panel-title ce-node-ops-title',
+      text: kind === 'split' ? '拆分节点' : '合并节点',
+    });
+    const list = section.createDiv({ cls: 'ce-node-ops-options' });
+    for (const action of this.getNodeOpsActions(canvas, kind)) {
+      const btn = list.createEl('button', {
+        cls: 'ce-node-op-btn',
+        text: action.label,
+        attr: { type: 'button' },
+      });
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.closeStylePanel();
+        this.runNodeOpsAction(action);
+      });
+    }
+    this.installOutsideClose(panel, anchor);
+  }
+
+  /** 右键菜单选中功能后，用原生 Obsidian 菜单在鼠标位置展示同一组选项。 */
+  openNodeOpsMenu(
+    canvas: CanvasLike,
+    kind: NodeOpsKind,
+    evt?: MouseEvent | KeyboardEvent,
+  ): void {
+    const actions = this.getNodeOpsActions(canvas, kind);
+    const menu = new Menu();
+    menu.addItem((item) => {
+      item.setTitle(kind === 'split' ? '拆分节点' : '合并节点').setIsLabel(true);
+    });
+    for (const action of actions) {
+      menu.addItem((item) => {
+        item.setTitle(action.label).onClick(() => {
+          this.runNodeOpsAction(action);
+        });
+      });
+    }
+    const mouse = evt as MouseEvent | undefined;
+    const hasPosition =
+      mouse &&
+      typeof mouse.clientX === 'number' &&
+      typeof mouse.clientY === 'number' &&
+      (mouse.clientX !== 0 || mouse.clientY !== 0);
+    const canvasRect = canvas.wrapperEl.getBoundingClientRect();
+    const x = hasPosition ? mouse.clientX : canvasRect.left + canvasRect.width / 2;
+    const y = hasPosition ? mouse.clientY : canvasRect.top + canvasRect.height / 2;
+    // 等原生右键菜单先处理完此次点击并关闭，再弹出选项。
+    window.setTimeout(() => {
+      menu.showAtPosition({ x, y });
     }, 0);
   }
 

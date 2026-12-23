@@ -3,6 +3,8 @@ import { CanvasManager } from './canvas/manager';
 import { registerCommands } from './features/commands';
 import { registerSelectionMenu } from './features/selection-menu';
 import { HighResExporter } from './features/high-res-export';
+import { normalizeSettingsLanguage } from './i18n/settings';
+import { normalizeToolbarOrder } from './toolbar-order';
 import { CanvasEnhancerSettingTab, DEFAULT_SETTINGS } from './settings';
 import { CanvasEnhancerSettings } from './types';
 import { PopupMenuUI } from './ui/popup';
@@ -70,6 +72,8 @@ export default class CanvasEnhancerPlugin extends Plugin {
       }
     }
     this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
+    this.settings.language = normalizeSettingsLanguage(this.settings.language);
+    this.settings.toolbarOrder = normalizeToolbarOrder(this.settings.toolbarOrder);
     this.settings.customColors = parseColorList(this.settings.customColors);
     const rawShortcuts =
       loaded.alignShortcuts &&

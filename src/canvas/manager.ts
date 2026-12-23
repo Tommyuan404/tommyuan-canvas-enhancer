@@ -1,4 +1,4 @@
-import { Notice } from 'obsidian';
+import { Notice, setIcon } from 'obsidian';
 import type { KeymapEventHandler, Scope } from 'obsidian';
 import type CanvasEnhancerPlugin from '../main';
 import {
@@ -8,6 +8,7 @@ import {
   CanvasLike,
   CanvasMenuLike,
   CanvasNodeLike,
+  CanvasRecord,
   CanvasViewLike,
   isEdge,
   isGroupNode,
@@ -27,6 +28,20 @@ import {
 } from './style';
 import { ALIGN_ACTIONS, executeAlignAction, normalizeShortcutSequence } from './align';
 import { AlignActionId } from '../types';
+import {
+  collectProtectedNodeIds,
+  readGroupLock,
+  resolveGroupDragMembers,
+  writeGroupLock,
+} from './group-lock';
+import {
+  MergeMode,
+  SplitMode,
+  mergeTexts,
+  normalizeLineEndings,
+  sortNodesForMerge,
+  splitText,
+} from './text-ops';
 import { CanvasMinimap } from './minimap';
 import { CanvasSearchPanel } from './search';
 import {
@@ -39,6 +54,34 @@ import {
 } from './zoom';
 
 type AnyFn = (...args: unknown[]) => unknown;
+
+/** Obsidian 文本节点的默认宽度为 250、高度为 60；均从 canvas.config 读取，以下仅为回退值。 */
+const FALLBACK_TEXT_NODE_WIDTH = 250;
+const FALLBACK_TEXT_NODE_HEIGHT = 60;
+/** 文本节点宽度减去内部 markdown 预览宽度后的固定横向留白（左右内边距与边框）。 */
+const FALLBACK_TEXT_NODE_HORIZONTAL_CHROME = 46;
+/** 拆分出的卡片采用紧凑高度；合并后的卡片保留原生单行节点的上下留白。 */
+const SPLIT_VERTICAL_CHROME = 13;
+const MERGE_VERTICAL_CHROME = 34;
+const SPLIT_HEIGHT_ROUNDING = 5;
+const TEXT_LINE_HEIGHT_FALLBACK = 24;
+
+const SPLIT_MODE_LABELS: Record<SplitMode, string> = {
+  line: '每行',
+  'blank-line': '空行',
+  delimiter: '分隔符（---）',
+};
+
+const SPLIT_EMPTY_MESSAGES: Record<SplitMode, string> = {
+  line: '该节点没有可拆分的多行内容',
+  'blank-line': '该节点没有可用空行分隔的内容',
+  delimiter: '该节点没有找到独立成行的分隔符（---）',
+};
+
+interface TextNodeSize {
+  width: number;
+  height: number;
+}
 
 interface PatchableProto {
   [key: string]: unknown;
@@ -56,6 +99,9 @@ export interface CanvasState {
   origUpdateSelection: AnyFn;
   origRequestFrame: AnyFn;
   origAddEdge?: AnyFn | null;
+  origGetContainingNodes?: AnyFn | null;
+  origUndo?: AnyFn | null;
+  origRedo?: AnyFn | null;
   origZoomBy?: AnyFn | null;
   origZoomToBbox?: AnyFn | null;
   extendedZoomBypass: boolean;
@@ -89,6 +135,7 @@ export class CanvasManager {
   private alignKeyBuffer = '';
   private alignKeyTimer: number | null = null;
   private alignKeyPending: AlignActionId | null = null;
+  private groupLockSignatures = new WeakMap<CanvasLike, string>();
 
   constructor(plugin: CanvasEnhancerPlugin) {
     this.plugin = plugin;
@@ -137,6 +184,9 @@ export class CanvasManager {
       origUpdateSelection: canvas.updateSelection.bind(canvas) as unknown as AnyFn,
       origRequestFrame: canvas.requestFrame.bind(canvas) as unknown as AnyFn,
       origAddEdge: null,
+      origGetContainingNodes: null,
+      origUndo: null,
+      origRedo: null,
       origZoomBy: null,
       origZoomToBbox: null,
       extendedZoomBypass: false,
@@ -210,6 +260,11 @@ export class CanvasManager {
       } catch (err) {
         manager.reportError(err);
       }
+      try {
+        manager.syncGroupLockDecorations(canvas);
+      } catch (err) {
+        manager.reportError(err);
+      }
       return result;
     };
 
@@ -224,6 +279,40 @@ export class CanvasManager {
           manager.reportError(err);
         }
         return originalAddEdge.call(this, edge);
+      };
+    }
+
+    // 分组锁定：原生拖动时用 getContainingNodes(group.getBBox()) 收集随行节点。
+    // 在这里过滤重叠产生的错误归属，锁定的成员由本插件控制，其余情况保持原生行为。
+    const originalGetContainingNodes = canvas.getContainingNodes?.bind(canvas);
+    if (typeof originalGetContainingNodes === 'function') {
+      state.origGetContainingNodes = originalGetContainingNodes as unknown as AnyFn;
+      canvas.getContainingNodes = function (this: CanvasLike, bbox: CanvasBounds) {
+        const result = originalGetContainingNodes(bbox);
+        try {
+          return manager.resolveLockedGroupContainment(canvas, bbox, result);
+        } catch (err) {
+          manager.reportError(err);
+          return result;
+        }
+      };
+    }
+
+    // 原生撤销/重做会恢复分组上的持久化锁定字段；同步角标和工具栏锁图标。
+    for (const name of ['undo', 'redo'] as const) {
+      const original = canvas[name]?.bind(canvas);
+      if (typeof original !== 'function') continue;
+      const invoke: AnyFn = original;
+      if (name === 'undo') state.origUndo = invoke;
+      else state.origRedo = invoke;
+      canvas[name] = function (this: CanvasLike, ...args: unknown[]) {
+        const result = invoke.call(this, ...args);
+        try {
+          manager.refreshAfterHistoryChange(canvas);
+        } catch (err) {
+          manager.reportError(err);
+        }
+        return result;
       };
     }
 
@@ -772,6 +861,29 @@ export class CanvasManager {
         /* ignore */
       }
     }
+    if (state.origGetContainingNodes) {
+      try {
+        canvas.getContainingNodes = state.origGetContainingNodes as unknown as (
+          bbox: CanvasBounds,
+        ) => CanvasNodeLike[];
+      } catch {
+        /* ignore */
+      }
+    }
+    if (state.origUndo) {
+      try {
+        canvas.undo = state.origUndo;
+      } catch {
+        /* ignore */
+      }
+    }
+    if (state.origRedo) {
+      try {
+        canvas.redo = state.origRedo;
+      } catch {
+        /* ignore */
+      }
+    }
     const wasExtendedZoom = state.extendedZoomBypass;
     try {
       if (state.origZoomBy) canvas.zoomBy = state.origZoomBy;
@@ -824,6 +936,10 @@ export class CanvasManager {
       canvas.wrapperEl.style.removeProperty('--ce-edge-dim');
       for (const node of canvas.nodes.values()) {
         clearNodeStyleAttrs(node);
+        if (isGroupNode(node)) {
+          node.nodeEl?.classList.remove('ce-group-locked');
+          node.nodeEl?.querySelector(':scope > .ce-group-lock-badge')?.remove();
+        }
       }
       for (const edge of canvas.edges.values()) {
         clearEdgeStyleAttrs(edge);
@@ -840,6 +956,7 @@ export class CanvasManager {
     }
     this.states.delete(canvas);
     this.attached.delete(canvas);
+    this.groupLockSignatures.delete(canvas);
   }
 
   /* ----------------------- 越过原生缩放下限 ----------------------- */
@@ -1378,6 +1495,7 @@ export class CanvasManager {
     this.syncSearch(canvas, state);
     this.syncGroupKeyScope(canvas, state);
     this.applySettingsVars(canvas);
+    this.syncGroupLockDecorations(canvas);
 
     state.selNodeIds.clear();
     state.selEdgeIds.clear();
@@ -1441,6 +1559,217 @@ export class CanvasManager {
     const out: CanvasEdgeLike[] = [];
     for (const el of canvas.selection) if (isEdge(el)) out.push(el);
     return out;
+  }
+
+  private isLiveTextNode(canvas: CanvasLike, node: CanvasNodeLike): boolean {
+    if (!node || canvas.nodes.get(node.id) !== node || isGroupNode(node)) return false;
+    try {
+      return node.getData().type === 'text' && typeof node.text === 'string';
+    } catch {
+      return false;
+    }
+  }
+
+  /** 当前选择恰好是一个文本节点时返回它，否则返回 null（拆分入口据此显示）。 */
+  getSplitTarget(canvas: CanvasLike): CanvasNodeLike | null {
+    const nodes = this.selectedNodes(canvas);
+    if (nodes.length !== 1) return null;
+    const target = nodes[0];
+    if (!this.isLiveTextNode(canvas, target) || !target.text) return null;
+    return target;
+  }
+
+  /** 当前选择全部是文本节点且至少两个时返回它们（尚未排序），否则返回空数组。 */
+  getMergeTargets(canvas: CanvasLike): CanvasNodeLike[] {
+    const nodes = this.selectedNodes(canvas);
+    if (nodes.length < 2 || !nodes.every((node) => this.isLiveTextNode(canvas, node))) {
+      return [];
+    }
+    return nodes;
+  }
+
+  /* ----------------------- 分组锁定（锁定成员组合） ----------------------- */
+
+  private getActiveGroupLocks(canvas: CanvasLike): Map<string, ReadonlySet<string>> {
+    const locks = new Map<string, ReadonlySet<string>>();
+    if (!this.plugin.settings.enableGroupLock) return locks;
+    for (const node of canvas.nodes.values()) {
+      if (!isGroupNode(node)) continue;
+      const lock = readGroupLock(node);
+      if (lock) locks.set(node.id, new Set(lock.members));
+    }
+    return locks;
+  }
+
+  private boundsEqual(a: CanvasBounds, b: CanvasBounds): boolean {
+    const tolerance = 0.001;
+    return (
+      Math.abs(a.minX - b.minX) <= tolerance &&
+      Math.abs(a.minY - b.minY) <= tolerance &&
+      Math.abs(a.maxX - b.maxX) <= tolerance &&
+      Math.abs(a.maxY - b.maxY) <= tolerance
+    );
+  }
+
+  /**
+   * 由 getContainingNodes 的包裹层调用。原生拖分组时会传入该分组的包围盒，
+   * 这里只接管“目标恰好是某个分组”的查询，其余查询原样返回。
+   */
+  private resolveLockedGroupContainment(
+    canvas: CanvasLike,
+    bbox: CanvasBounds,
+    nativeContained: CanvasNodeLike[],
+  ): CanvasNodeLike[] {
+    if (!this.plugin.settings.enableGroupLock) return nativeContained;
+    const locks = this.getActiveGroupLocks(canvas);
+    if (!locks.size) return nativeContained;
+
+    let target: CanvasNodeLike | null = null;
+    for (const node of canvas.nodes.values()) {
+      if (!isGroupNode(node)) continue;
+      const box = node.getBBox?.() ?? {
+        minX: node.x,
+        minY: node.y,
+        maxX: node.x + node.width,
+        maxY: node.y + node.height,
+      };
+      if (this.boundsEqual(box, bbox)) {
+        target = node;
+        break;
+      }
+    }
+    if (!target) return nativeContained;
+    return resolveGroupDragMembers(target, nativeContained, locks, canvas.nodes);
+  }
+
+  /** 同步分组的锁定样式与角标；同一画布状态未变时不做 DOM 写入。 */
+  private syncGroupLockDecorations(canvas: CanvasLike): void {
+    const enabled = this.plugin.settings.enableGroupLock;
+    const lockedIds: string[] = [];
+    for (const node of canvas.nodes.values()) {
+      if (!isGroupNode(node) || !node.nodeEl) continue;
+      if (enabled && readGroupLock(node)) lockedIds.push(node.id);
+    }
+    lockedIds.sort();
+    const signature = lockedIds.join('|');
+    if (this.groupLockSignatures.get(canvas) === signature) return;
+    this.groupLockSignatures.set(canvas, signature);
+
+    const lockedSet = new Set(lockedIds);
+    for (const node of canvas.nodes.values()) {
+      if (!isGroupNode(node) || !node.nodeEl) continue;
+      const locked = lockedSet.has(node.id);
+      node.nodeEl.classList.toggle('ce-group-locked', locked);
+      let badge = node.nodeEl.querySelector<HTMLElement>(':scope > .ce-group-lock-badge');
+      if (locked && !badge) {
+        badge = node.nodeEl.createDiv({
+          cls: 'ce-group-lock-badge',
+          attr: {
+            'aria-label': '已锁定分组组合',
+            'data-tooltip-position': 'bottom',
+          },
+        });
+        setIcon(badge, 'lucide-lock');
+      } else if (!locked && badge) {
+        badge.remove();
+      }
+    }
+  }
+
+  /** 撤销/重做后刷新锁角标及已显示的工具栏按钮；下一轮事件循环再兜底一次异步恢复。 */
+  private refreshAfterHistoryChange(canvas: CanvasLike): void {
+    const refresh = (): void => {
+      if (!this.states.has(canvas)) return;
+      try {
+        this.syncGroupLockDecorations(canvas);
+      } catch (err) {
+        this.reportError(err);
+      }
+      this.plugin.ui?.syncGroupLockButton(canvas);
+      canvas.requestFrame?.();
+    };
+    refresh();
+    window.setTimeout(refresh, 0);
+  }
+
+  /** 当前选择恰好是一个分组时返回它，用于显示工具栏锁按钮与切换锁定。 */
+  getGroupLockTarget(canvas: CanvasLike): CanvasNodeLike | null {
+    const nodes = this.selectedNodes(canvas);
+    if (nodes.length !== 1) return null;
+    const node = nodes[0];
+    if (canvas.nodes.get(node.id) !== node || !isGroupNode(node)) return null;
+    return node;
+  }
+
+  isGroupLocked(group: CanvasNodeLike): boolean {
+    return readGroupLock(group) !== null;
+  }
+
+  /**
+   * 锁定：把当前几何包含的未受保护节点记录为该分组的固定成员。
+   * 解锁：移除记录，立即恢复原生的“按位置包含”行为。
+   * 锁只影响拖动分组时哪些节点随行，不禁止单独移动节点或分组本身。
+   */
+  toggleGroupLock(canvas: CanvasLike): boolean {
+    this.ensureAttached(canvas);
+    if (!this.plugin.settings.enableGroupLock) return false;
+    if (canvas.readonly) {
+      new Notice('白板处于只读模式，无法修改分组锁定');
+      return false;
+    }
+    const group = this.getGroupLockTarget(canvas);
+    if (!group) {
+      new Notice('请先选中一个要锁定或解锁的分组');
+      return false;
+    }
+
+    const existing = readGroupLock(group);
+    if (existing) {
+      writeGroupLock(group, null);
+      this.syncGroupLockDecorations(canvas);
+      canvas.requestFrame();
+      canvas.requestSave();
+      new Notice('已解锁分组，可继续向内添加节点');
+      return true;
+    }
+
+    const state = this.states.get(canvas);
+    const box = group.getBBox?.() ?? {
+      minX: group.x,
+      minY: group.y,
+      maxX: group.x + group.width,
+      maxY: group.y + group.height,
+    };
+    let nativeContained: CanvasNodeLike[] = [];
+    try {
+      if (state?.origGetContainingNodes) {
+        nativeContained = state.origGetContainingNodes(box) as CanvasNodeLike[];
+      } else if (typeof canvas.getContainingNodes === 'function') {
+        nativeContained = canvas.getContainingNodes(box);
+      }
+    } catch {
+      nativeContained = [];
+    }
+    // 已经属于其他锁定分组的节点（包括嵌套的锁定分组）不被新的锁重复占有。
+    const protectedIds = collectProtectedNodeIds(this.getActiveGroupLocks(canvas));
+    const members = Array.from(
+      new Set(
+        nativeContained
+          .filter(
+            (node) =>
+              node !== group &&
+              canvas.nodes.get(node.id) === node &&
+              !protectedIds.has(node.id),
+          )
+          .map((node) => node.id),
+      ),
+    );
+    writeGroupLock(group, members);
+    this.syncGroupLockDecorations(canvas);
+    canvas.requestFrame();
+    canvas.requestSave();
+    new Notice(`已锁定分组组合（${members.length} 个节点）`);
+    return true;
   }
 
   getActiveCanvas(): CanvasLike | null {
@@ -1578,6 +1907,378 @@ export class CanvasManager {
     this.refreshCanvas(canvas);
     canvas.requestSave();
     new Notice('已重置所选元素的增强样式');
+  }
+
+  /* ------------------------ 拆分 / 合并节点 ------------------------ */
+
+  private getDefaultTextNodeSize(canvas: CanvasLike): TextNodeSize {
+    const configured = canvas.config?.defaultTextNodeDimensions;
+    const width =
+      typeof configured?.width === 'number' && configured.width > 0
+        ? configured.width
+        : FALLBACK_TEXT_NODE_WIDTH;
+    const height =
+      typeof configured?.height === 'number' && configured.height > 0
+        ? configured.height
+        : FALLBACK_TEXT_NODE_HEIGHT;
+    return { width, height };
+  }
+
+  /**
+   * 文本节点的内边距和边框不随内容变化。优先从当前节点实测，主题/版本变化时也不易失效。
+   */
+  private getTextHorizontalChrome(node: CanvasNodeLike): number {
+    const sizer = node.nodeEl?.querySelector<HTMLElement>('.markdown-preview-sizer');
+    const innerWidth = sizer?.scrollWidth ?? 0;
+    if (node.width > 0 && innerWidth > 0) {
+      const chrome = node.width - innerWidth;
+      if (chrome >= 0 && chrome <= 100) return chrome;
+    }
+    return FALLBACK_TEXT_NODE_HORIZONTAL_CHROME;
+  }
+
+  /**
+   * 用 Canvas 文本节点实际渲染字体测量单行自然宽度。
+   * 测量元素挂在文档 body（画布变换之外），缩放画布不会影响结果。
+   */
+  private measureMaxLineWidth(node: CanvasNodeLike, text: string): number {
+    const preview = node.nodeEl?.querySelector<HTMLElement>('.markdown-preview-view');
+    const doc = node.nodeEl?.ownerDocument ?? activeDocument;
+    const win = doc.defaultView;
+    if (!preview || !win || !doc.body) return 0;
+    const style = win.getComputedStyle(preview);
+    const probe = doc.createElement('span');
+    probe.className = 'ce-text-measure-probe';
+    probe.style.font = style.font;
+    probe.style.fontFamily = style.fontFamily;
+    probe.style.fontSize = style.fontSize;
+    probe.style.fontWeight = style.fontWeight;
+    probe.style.fontStyle = style.fontStyle;
+    probe.style.lineHeight = style.lineHeight;
+    probe.style.letterSpacing = style.letterSpacing;
+    doc.body.appendChild(probe);
+    try {
+      let widest = 0;
+      for (const line of normalizeLineEndings(text).split('\n')) {
+        probe.textContent = line.length ? line : ' ';
+        widest = Math.max(widest, probe.getBoundingClientRect().width);
+      }
+      return widest;
+    } finally {
+      probe.remove();
+    }
+  }
+
+  private readRenderedContentHeight(node: CanvasNodeLike): number {
+    const sizer = node.nodeEl?.querySelector<HTMLElement>('.markdown-preview-sizer');
+    const height = sizer?.scrollHeight ?? 0;
+    return Number.isFinite(height) && height > 0 ? height : 0;
+  }
+
+  /** DOM 不可用时的保守回退：按全角约 16px、半角约 8px 估算换行行数。 */
+  private estimateContentHeight(text: string, width: number, horizontalChrome: number): number {
+    const innerWidth = Math.max(1, width - horizontalChrome);
+    let total = 0;
+    for (const line of normalizeLineEndings(text).split('\n')) {
+      if (!line.trim()) {
+        total += TEXT_LINE_HEIGHT_FALLBACK * 0.67;
+        continue;
+      }
+      let estimatedWidth = 0;
+      for (const char of Array.from(line)) {
+        estimatedWidth += (char.codePointAt(0) ?? 0) > 0xff ? 16 : 8;
+      }
+      const rows = Math.max(1, Math.ceil(estimatedWidth / innerWidth));
+      total += rows * TEXT_LINE_HEIGHT_FALLBACK;
+    }
+    return Math.ceil(total);
+  }
+
+  private async waitForLayoutFrame(node: CanvasNodeLike): Promise<void> {
+    const win = node.nodeEl?.ownerDocument?.defaultView ?? window;
+    await new Promise<void>((resolve) => {
+      let finished = false;
+      let frames = 0;
+      const finish = (): void => {
+        if (finished) return;
+        finished = true;
+        resolve();
+      };
+      const tick = (): void => {
+        if (finished) return;
+        frames++;
+        if (frames >= 2) finish();
+        else win.requestAnimationFrame(tick);
+      };
+      try {
+        // 修改已有节点的文本/宽度后，Obsidian 第一帧可能仍处于排版过渡态。
+        // 等两个动画帧可读到稳定的自然高度（新节点同样适用）。
+        win.requestAnimationFrame(tick);
+      } catch {
+        /* 使用下方定时器回退 */
+      }
+      win.setTimeout(finish, 200);
+    });
+  }
+
+  /**
+   * 创建原生文本节点但不单独入历史，不进入编辑；复制原节点的颜色和扩展样式。
+   * 调用方在整批节点完成尺寸计算后统一 requestSave，形成一次可撤销的操作。
+   */
+  private createTextFragment(
+    canvas: CanvasLike,
+    rect: { x: number; y: number; width: number; height: number },
+    text: string,
+    templateData: CanvasRecord,
+  ): CanvasNodeLike {
+    if (typeof canvas.createTextNode !== 'function') {
+      throw new Error('Canvas.createTextNode is unavailable');
+    }
+    const node = canvas.createTextNode({
+      pos: { x: rect.x, y: rect.y },
+      size: { width: rect.width, height: rect.height },
+      text,
+      save: false,
+      focus: false,
+    });
+
+    const reserved = new Set(['id', 'type', 'text', 'x', 'y', 'width', 'height', 'color']);
+    const extras: CanvasRecord = {};
+    for (const [key, value] of Object.entries(templateData)) {
+      if (!reserved.has(key)) extras[key] = value;
+    }
+    node.unknownData = { ...(node.unknownData ?? {}), ...extras };
+    if (typeof templateData.color === 'string' && templateData.color) {
+      node.color = templateData.color;
+    }
+
+    node.attach?.();
+    node.render();
+    return node;
+  }
+
+  /**
+   * 拆分选中的单个文本节点。
+   * 原节点直接作为第一个片段（保留自身 id、颜色、样式和以它为端点的连线），
+   * 其余片段用原生 createTextNode 创建，随后依次向下排列。
+   * 不创建任何分组。
+   */
+  async splitNode(canvas: CanvasLike, mode: SplitMode): Promise<boolean> {
+    this.ensureAttached(canvas);
+    if (!this.plugin.settings.enableSplitNode) return false;
+    if (canvas.readonly) {
+      new Notice('白板处于只读模式，无法拆分节点');
+      return false;
+    }
+    const source = this.getSplitTarget(canvas);
+    if (!source) {
+      new Notice('请先选中一个要拆分的文本节点');
+      return false;
+    }
+
+    const originalText = typeof source.text === 'string' ? source.text : '';
+    const pieces = splitText(originalText, mode);
+    if (pieces.length < 2) {
+      new Notice(SPLIT_EMPTY_MESSAGES[mode]);
+      return false;
+    }
+    if (
+      typeof canvas.createTextNode !== 'function' ||
+      typeof canvas.removeNode !== 'function' ||
+      typeof source.moveAndResize !== 'function' ||
+      typeof source.setText !== 'function'
+    ) {
+      new Notice('当前 Obsidian 版本不支持拆分节点');
+      return false;
+    }
+
+    const defaults = this.getDefaultTextNodeSize(canvas);
+    const originalRect = {
+      x: source.x,
+      y: source.y,
+      width: source.width,
+      height: source.height,
+    };
+    const templateData = source.getData();
+    const horizontalChrome = this.getTextHorizontalChrome(source);
+    const widths = pieces.map((piece) => {
+      const needed = Math.ceil(this.measureMaxLineWidth(source, piece) + horizontalChrome);
+      const fitted = Math.max(
+        defaults.width,
+        Math.min(originalRect.width, needed || defaults.width),
+      );
+      return Math.round(fitted);
+    });
+
+    const created: CanvasNodeLike[] = [];
+    try {
+      source.setText(pieces[0]);
+      source.moveAndResize({
+        x: originalRect.x,
+        y: originalRect.y,
+        width: widths[0],
+        height: defaults.height,
+      });
+      let provisionalY = originalRect.y + defaults.height;
+      for (let index = 1; index < pieces.length; index++) {
+        const fragment = this.createTextFragment(
+          canvas,
+          {
+            x: originalRect.x,
+            y: provisionalY,
+            width: widths[index],
+            height: defaults.height,
+          },
+          pieces[index],
+          templateData,
+        );
+        created.push(fragment);
+        provisionalY += defaults.height;
+      }
+
+      // 等一帧让 Obsidian 用最终宽度完成文本排版，再读取自然内容高度。
+      await this.waitForLayoutFrame(source);
+      const fragments = [source, ...created];
+      const heights = fragments.map((node, index) => {
+        const naturalHeight =
+          this.readRenderedContentHeight(node) ||
+          this.estimateContentHeight(pieces[index], widths[index], horizontalChrome);
+        const compact =
+          Math.floor((naturalHeight + SPLIT_VERTICAL_CHROME) / SPLIT_HEIGHT_ROUNDING) *
+          SPLIT_HEIGHT_ROUNDING;
+        return Math.max(defaults.height, compact);
+      });
+
+      let y = originalRect.y;
+      fragments.forEach((node, index) => {
+        node.moveAndResize?.({
+          x: originalRect.x,
+          y,
+          width: widths[index],
+          height: heights[index],
+        });
+        y += heights[index];
+      });
+
+      canvas.updateSelection(() => {
+        for (const node of created) canvas.selection.add(node);
+      });
+      canvas.requestSave();
+      canvas.requestFrame();
+      new Notice(`已按${SPLIT_MODE_LABELS[mode]}拆分为 ${pieces.length} 个节点`);
+      return true;
+    } catch (err) {
+      for (const node of created.reverse()) {
+        try {
+          if (canvas.nodes.get(node.id) === node) canvas.removeNode?.(node);
+        } catch {
+          /* 清理失败时继续还原原节点 */
+        }
+      }
+      try {
+        source.setText?.(originalText);
+        source.moveAndResize?.(originalRect);
+        source.render();
+        canvas.requestFrame();
+      } catch {
+        /* ignore */
+      }
+      this.reportError(err);
+      new Notice('拆分节点失败，请查看控制台');
+      return false;
+    }
+  }
+
+  /**
+   * 合并选中的多个文本节点。最上方的节点直接扩展为合并结果（保留颜色、样式与选中状态），
+   * 其余被选节点合并完成后移除。宽度取参与节点中的最大宽度，不小于原生默认宽度。
+   */
+  async mergeNodes(canvas: CanvasLike, mode: MergeMode): Promise<boolean> {
+    this.ensureAttached(canvas);
+    if (!this.plugin.settings.enableMergeNode) return false;
+    if (canvas.readonly) {
+      new Notice('白板处于只读模式，无法合并节点');
+      return false;
+    }
+    const targets = sortNodesForMerge(this.getMergeTargets(canvas));
+    if (targets.length < 2) {
+      new Notice('请先选中至少两个文本节点');
+      return false;
+    }
+    const kept = targets[0];
+    if (
+      typeof canvas.removeNode !== 'function' ||
+      typeof kept.moveAndResize !== 'function' ||
+      typeof kept.setText !== 'function'
+    ) {
+      new Notice('当前 Obsidian 版本不支持合并节点');
+      return false;
+    }
+
+    const defaults = this.getDefaultTextNodeSize(canvas);
+    const original = {
+      text: typeof kept.text === 'string' ? kept.text : '',
+      x: kept.x,
+      y: kept.y,
+      width: kept.width,
+      height: kept.height,
+    };
+    const mergedText = mergeTexts(
+      targets.map((node) => (typeof node.text === 'string' ? node.text : '')),
+      mode,
+    );
+    const width = Math.max(
+      defaults.width,
+      ...targets.map((node) => Math.round(Number(node.width) || 0)),
+    );
+    const horizontalChrome = this.getTextHorizontalChrome(kept);
+
+    try {
+      kept.setText(mergedText);
+      kept.moveAndResize({
+        x: original.x,
+        y: original.y,
+        width,
+        height: defaults.height,
+      });
+      await this.waitForLayoutFrame(kept);
+      const naturalHeight =
+        this.readRenderedContentHeight(kept) ||
+        this.estimateContentHeight(mergedText, width, horizontalChrome);
+      const height = Math.max(
+        defaults.height,
+        Math.ceil(naturalHeight + MERGE_VERTICAL_CHROME),
+      );
+      kept.moveAndResize({ x: original.x, y: original.y, width, height });
+
+      for (const node of targets.slice(1)) {
+        if (canvas.nodes.get(node.id) === node) canvas.removeNode(node);
+      }
+      canvas.updateSelection(() => {
+        canvas.selection.add(kept);
+      });
+      canvas.requestSave();
+      canvas.requestFrame();
+      new Notice(`已合并 ${targets.length} 个节点（${mode === 'tight' ? '贴着合' : '隔着合'}）`);
+      return true;
+    } catch (err) {
+      try {
+        kept.setText?.(original.text);
+        kept.moveAndResize?.({
+          x: original.x,
+          y: original.y,
+          width: original.width,
+          height: original.height,
+        });
+        kept.render();
+        canvas.requestFrame();
+      } catch {
+        /* ignore */
+      }
+      this.reportError(err);
+      new Notice('合并节点失败，请查看控制台');
+      return false;
+    }
   }
 
   /* ----------------------------- 交互操作 ----------------------------- */

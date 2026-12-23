@@ -21,11 +21,24 @@ export function registerSelectionMenu(plugin: CanvasEnhancerPlugin): void {
       }
       if (!selNodes.length && !selEdges.length) return;
 
-      const add = (title: string, icon: string, onClick: () => void) => {
+      const add = (
+        title: string,
+        icon: string,
+        onClick: (evt?: MouseEvent | KeyboardEvent) => void,
+      ) => {
         menu.addItem((item) => {
           item.setTitle(title).setSection('selection').setIcon(icon).onClick(onClick);
         });
       };
+
+      const lockGroup =
+        settings.enableGroupLock && !canvas.readonly ? mgr.getGroupLockTarget(canvas) : null;
+      if (lockGroup) {
+        const locked = mgr.isGroupLocked(lockGroup);
+        add(locked ? '解锁分组' : '锁定分组', locked ? 'lucide-lock-open' : 'lucide-lock', () => {
+          mgr.toggleGroupLock(canvas);
+        });
+      }
 
       if (settings.enableFlipEdges && !canvas.readonly && selEdges.length > 0) {
         add('翻转边方向', 'lucide-flip-horizontal-2', () => mgr.reverseEdges(canvas));
@@ -37,6 +50,22 @@ export function registerSelectionMenu(plugin: CanvasEnhancerPlugin): void {
 
       if (settings.enableTidy && !canvas.readonly && selNodes.length >= 2) {
         add('网格排列所选节点', 'lucide-layout-grid', () => mgr.tidySelection(canvas));
+      }
+
+      if (settings.enableSplitNode && !canvas.readonly && mgr.getSplitTarget(canvas)) {
+        add('拆分节点', 'lucide-split', (evt) =>
+          plugin.ui.openNodeOpsMenu(canvas, 'split', evt),
+        );
+      }
+
+      if (
+        settings.enableMergeNode &&
+        !canvas.readonly &&
+        mgr.getMergeTargets(canvas).length >= 2
+      ) {
+        add('合并节点', 'lucide-merge', (evt) =>
+          plugin.ui.openNodeOpsMenu(canvas, 'merge', evt),
+        );
       }
 
       if (!canvas.readonly) {
