@@ -432,7 +432,7 @@ export class CanvasMinimap {
     const h = this.mapEl.height;
     const key = this.layerKey(items, t, w, h);
     if (!this.layer || this.layer.key !== key || this.layer.el.width !== w || this.layer.el.height !== h) {
-      const layerEl = this.layer?.el ?? this.doc.createElement('canvas');
+      const layerEl = this.layer?.el ?? createEl('canvas');
       // 给 width/height 赋值会同时重置位图与上下文状态，相当于清空旧图层。
       layerEl.width = w;
       layerEl.height = h;

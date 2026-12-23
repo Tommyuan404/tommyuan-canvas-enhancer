@@ -13,8 +13,6 @@ import {
   isGroupNode,
 } from '../types';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
 const SUPPORTED_SHAPES = new Set<string>(['circle', 'diamond', 'hexagon']);
 const SUPPORTED_EDGE_LINES = new Set<string>(['dashed', 'flow', 'wave']);
 
@@ -155,11 +153,11 @@ function resolveShape(node: CanvasNodeLike): NodeShape | undefined {
 function ensureShapeOutline(nodeEl: HTMLElement): SVGSVGElement {
   let svg = nodeEl.querySelector<SVGSVGElement>(':scope > svg.ce-shape-outline');
   if (!svg) {
-    svg = activeDocument.createElementNS(SVG_NS, 'svg');
+    svg = createSvg('svg');
     svg.classList.add('ce-shape-outline');
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('preserveAspectRatio', 'none');
-    const polygon = activeDocument.createElementNS(SVG_NS, 'polygon');
+    const polygon = createSvg('polygon');
     svg.appendChild(polygon);
     nodeEl.appendChild(svg);
   }

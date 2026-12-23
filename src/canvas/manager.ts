@@ -537,11 +537,11 @@ export class CanvasManager {
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- Native callbacks need their dynamic this while also calling the manager.
     const manager = this;
     if (!svg) {
-      svg = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg = createSvg('svg');
       svg.classList.add('ce-shape-resize-overlay');
       svg.setAttribute('preserveAspectRatio', 'none');
       svg.setAttribute('aria-hidden', 'true');
-      const path = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
+      const path = createSvg('path');
       path.classList.add('ce-shape-resize-hit');
       svg.appendChild(path);
       // 放在最前面，保证原生连接圆点 / 包围盒缩放手柄（后面的兄弟节点）仍然优先接收事件

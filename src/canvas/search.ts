@@ -523,7 +523,7 @@ export class CanvasSearchPanel {
   private updatePreview(): void {
     this.previewEl.replaceChildren();
     if (this.queryError) {
-      const text = this.doc.createElement('span');
+      const text = createSpan();
       text.className = 'ce-search-error-text';
       text.textContent = `正则表达式无效：${this.queryError}`;
       this.previewEl.append(text);
@@ -537,7 +537,7 @@ export class CanvasSearchPanel {
     if (!result) {
       this.previewEl.classList.remove('is-visible');
       if (this.query && !this.busy && this.results.length) {
-        const hint = this.doc.createElement('span');
+        const hint = createSpan();
         hint.className = 'ce-search-overview-hint';
         const hasMinimap = !!this.plugin.manager.getState(this.canvas)?.minimap;
         hint.textContent = hasMinimap
@@ -549,19 +549,19 @@ export class CanvasSearchPanel {
       return;
     }
     const parts = this.activeDomPreview ?? previewFor(result);
-    const source = this.doc.createElement('span');
+    const source = createSpan();
     source.className = 'ce-search-preview-source';
     const document = result.document;
     const withTitle = document.type === 'file' || document.type === 'link';
     source.textContent = `${document.typeLabel}${withTitle ? ` · ${document.title}` : ''} · ${result.field.label}`;
     source.title = `${result.document.typeLabel} · ${result.field.label}`;
-    const body = this.doc.createElement('span');
+    const body = createSpan();
     body.className = 'ce-search-preview-text';
-    const before = this.doc.createElement('span');
+    const before = createSpan();
     before.textContent = parts.before;
-    const mark = this.doc.createElement('mark');
+    const mark = createEl('mark');
     mark.textContent = parts.match;
-    const after = this.doc.createElement('span');
+    const after = createSpan();
     after.textContent = parts.after;
     body.append(before, mark, after);
     this.previewEl.append(source, body);

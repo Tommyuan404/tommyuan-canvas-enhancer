@@ -485,7 +485,7 @@ export class HighResExporter {
 
         // 与原生导出相同的摄像机倍率：m/a，其中 a 为窗口缩放系数。
         const cameraZoom = Math.log2(plan.scale / zoomFactor);
-        captureCanvas = doc.createElement('canvas');
+        captureCanvas = createEl('canvas');
         captureCanvas.width = plan.width;
         captureCanvas.height = plan.height;
         const ctx = captureCanvas.getContext('2d');
@@ -521,7 +521,7 @@ export class HighResExporter {
             const pngBytes = nativeImage.toPNG();
             const blob = new Blob([Uint8Array.from(pngBytes)], { type: 'image/png' });
             objectUrl = URL.createObjectURL(blob);
-            const tileImage = doc.createElement('img');
+            const tileImage = createEl('img');
             tileImage.src = objectUrl;
             try {
               await new Promise<void>((resolve, reject) => {
