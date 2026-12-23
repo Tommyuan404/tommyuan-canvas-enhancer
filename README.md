@@ -4,6 +4,18 @@ Enhance Obsidian Canvas with richer node and edge styles, text splitting and mer
 
 The plugin works locally inside Obsidian. Its settings page supports English and Simplified Chinese: it follows Obsidian's interface language by default, and you can change it from **Language** at the top of the settings page. Other on-screen controls are currently in Simplified Chinese.
 
+## 更新日志 / Changelog
+
+这里按本地发布日期记录每个日期新增的功能。 New features are recorded below by their local release date.
+
+### 2026-12-24 · v0.9.0
+
+- **设置页语言切换 / Bilingual settings**：设置页最顶部新增「界面语言」，可选择跟随 Obsidian、简体中文或 English；切换后立即生效并保存，所有设置项和新增功能的说明都提供中英文。 / Added a **Language** selector at the very top of the settings page with Follow Obsidian, Simplified Chinese, and English options. The choice applies immediately, is saved, and all settings plus new feature toggles include English and Chinese copy.
+- **拆分节点 / Split node**：选中单个原生文本节点后，可从弹出面板选择按每行、按空行或按分隔符（`---`）拆分。不创建分组；片段从原位置向下排列，宽度不小于默认新建文本节点宽度，高度自动适应内容。 / Split one native text card by every line, by blank lines, or by standalone `---` lines from a mouse-selectable panel. No groups are created, fragments stack downward, each is at least the default new-node width, and heights fit the content.
+- **合并节点 / Merge nodes**：选中两个或更多原生文本节点后，可选择「合并后，贴着合」（单换行连接）或「合并后，隔着合」（空行连接）。按从上到下的顺序合并，沿用最上方节点的位置、颜色和样式，宽度取所选最大值。 / Merge two or more native text cards from top to bottom, either tightly with single line breaks or spaced with blank lines. The result keeps the top node's position, color, and style, and uses the widest selected width.
+- **分组成员锁定 / Lock group membership**：选中分组后点击工具栏锁按钮，即可固定成员组合；分组右上角显示锁角标，按钮变为解锁。锁定的是成员关系而不是位置：成员仍可单独移动，移动分组时锁定的成员会一起移动；分组重叠时不会把其他锁定分组的成员误拉走。未锁定时仍按原生方式向内添加节点，解锁即恢复原生行为。锁定记录随白板保存并支持撤销／重做。 / Lock or unlock group membership from the Canvas toolbar. This locks the member combination, not positions, so members can still be moved individually but stay with their group and cannot be stolen when groups overlap. Unlocked groups keep native behavior and accept nodes by position; locks persist in the `.canvas` file and support undo/redo.
+- **插件工具栏按钮排序 / Custom plugin toolbar order**：设置页顶部语言选项下方可拖动或使用上下箭头调整本插件追加的按钮顺序，默认顺序为「锁定／解锁分组、增强样式、翻转边方向、拆分节点、合并节点、高清导出 PNG」。顺序自动保存并支持恢复默认；Obsidian 原生按钮完全不动。 / Reorder only the six buttons added by Canvas Enhancer by dragging or using up/down arrows. Changes save automatically, persist across reloads, and can be reset to default; Obsidian's native toolbar buttons are never moved or modified.
+
 ## Features
 
 ### Node and edge styling
