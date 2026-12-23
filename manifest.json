@@ -1,0 +1,10 @@
+{
+  "id": "tommyuan-canvas-enhancer",
+  "name": "tommyuan-canvas-enhancer",
+  "version": "0.8.0",
+  "minAppVersion": "1.5.0",
+  "description": "增强 Obsidian 原生白板：节点形状/边框/粗细样式、边线样式与流动动画、关联边高亮、网格排列、翻转边方向、选择相连节点、可折叠小地图、白板内精确搜索、Ctrl+G 快速分组。",
+  "author": "Tommyuan",
+  "authorUrl": "",
+  "isDesktopOnly": false
+}

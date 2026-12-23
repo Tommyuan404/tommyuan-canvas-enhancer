@@ -1,0 +1,1013 @@
+/* =====================================================================
+   Canvas Enhancer
+   ===================================================================== */
+
+/* ---------------------------------------------------------------------
+   节点形状（正圆形使用 border-radius，菱形 / 六边形使用 clip-path）
+   --------------------------------------------------------------------- */
+.canvas-node[data-ce-shape="circle"] > .canvas-node-container {
+  border-radius: 50%;
+}
+
+.canvas-node[data-ce-shape="diamond"] > .canvas-node-container {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.canvas-node[data-ce-shape="hexagon"] > .canvas-node-container {
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+}
+
+/* 多边形形状的 SVG 描边层 */
+.canvas-node > svg.ce-shape-outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.canvas-node > svg.ce-shape-outline polygon {
+  fill: none;
+  stroke: var(--ce-shape-border-color, var(--canvas-color, var(--text-muted)));
+  stroke-width: 1px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* ---------------------------------------------------------------------
+   节点边框样式与粗细
+   --------------------------------------------------------------------- */
+.canvas-node[data-ce-border="dashed"] > .canvas-node-container {
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.canvas-node[data-ce-border="dotted"] > .canvas-node-container {
+  border-style: dotted;
+  box-shadow: none;
+}
+
+.canvas-node[data-ce-border="none"] > .canvas-node-container {
+  border-color: transparent;
+  box-shadow: none !important;
+}
+
+.canvas-node[data-ce-border="dashed"] > svg.ce-shape-outline polygon {
+  stroke-dasharray: 7 5;
+}
+
+.canvas-node[data-ce-border="dotted"] > svg.ce-shape-outline polygon {
+  stroke-dasharray: 1.5 4.5;
+}
+
+.canvas-node[data-ce-border="none"] > svg.ce-shape-outline {
+  display: none;
+}
+
+.canvas-node[data-ce-width="medium"] > .canvas-node-container {
+  border-width: 2px;
+}
+
+.canvas-node[data-ce-width="bold"] > .canvas-node-container {
+  border-width: 3px;
+}
+
+.canvas-node[data-ce-width="extra"] > .canvas-node-container {
+  border-width: 4px;
+}
+
+.canvas-node[data-ce-width="medium"] > svg.ce-shape-outline polygon {
+  stroke-width: 2px;
+}
+
+.canvas-node[data-ce-width="bold"] > svg.ce-shape-outline polygon {
+  stroke-width: 3px;
+}
+
+.canvas-node[data-ce-width="extra"] > svg.ce-shape-outline polygon {
+  stroke-width: 4px;
+}
+
+/* ---------------------------------------------------------------------
+   形状节点内容安全区：让内容居中并完整显示在形状内部
+   （padding 按节点宽高比例计算，适配任意节点尺寸）
+   --------------------------------------------------------------------- */
+.canvas-node[data-ce-shape] > .canvas-node-container > .canvas-node-content {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  text-align: center;
+}
+
+.canvas-node[data-ce-shape] > .canvas-node-container > .canvas-node-content .markdown-embed-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: auto !important;
+  min-height: 0 !important;
+  flex: 0 1 auto !important;
+}
+
+.canvas-node[data-ce-shape] > .canvas-node-container > .canvas-node-content .markdown-preview-view {
+  padding: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  justify-content: center !important;
+  flex: 0 1 auto !important;
+}
+
+.canvas-node[data-ce-shape] > .canvas-node-container > .canvas-node-content .markdown-preview-sizer {
+  flex: 0 1 auto !important;
+  padding-bottom: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+}
+
+.canvas-node[data-ce-shape="diamond"] > .canvas-node-container > .canvas-node-content {
+  padding: calc(var(--canvas-node-height) * 0.23) calc(var(--canvas-node-width) * 0.29);
+}
+
+.canvas-node[data-ce-shape="circle"] > .canvas-node-container > .canvas-node-content {
+  padding: calc(var(--canvas-node-height) * 0.15) calc(var(--canvas-node-width) * 0.15);
+}
+
+.canvas-node[data-ce-shape="hexagon"] > .canvas-node-container > .canvas-node-content {
+  padding: calc(var(--canvas-node-height) * 0.15) calc(var(--canvas-node-width) * 0.21);
+}
+
+/* 形状轮廓缩放手柄命中层：沿圆形/菱形/六边形的可见边缘线拖动即可缩放 */
+.canvas-node-interaction-layer > svg.ce-shape-resize-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.canvas-node-interaction-layer > svg.ce-shape-resize-overlay .ce-shape-resize-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 18px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+}
+
+/* ---------------------------------------------------------------------
+   边线样式（虚线 / 波浪线 / 流动）与粗细
+   --------------------------------------------------------------------- */
+.canvas-wrapper .canvas-edges > g[data-ce-line="dashed"] .canvas-display-path {
+  stroke-dasharray: calc(10px * var(--zoom-multiplier, 1)) calc(7px * var(--zoom-multiplier, 1));
+  stroke-linecap: butt;
+}
+
+.canvas-wrapper .canvas-edges > g[data-ce-line="flow"] .canvas-display-path {
+  stroke-dasharray: calc(8px * var(--zoom-multiplier, 1)) calc(9px * var(--zoom-multiplier, 1));
+  stroke-linecap: round;
+  animation: ce-edge-flow 0.9s linear infinite;
+}
+
+.canvas-wrapper .canvas-edges > g[data-ce-line="wave"] .canvas-display-path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@keyframes ce-edge-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: calc(-17px * var(--zoom-multiplier, 1));
+  }
+}
+
+.canvas-wrapper .canvas-edges > g[data-ce-width="thin"] .canvas-display-path {
+  stroke-width: calc(1.5px * var(--zoom-multiplier, 1));
+}
+
+.canvas-wrapper .canvas-edges > g[data-ce-width="bold"] .canvas-display-path {
+  stroke-width: calc(3.2px * var(--zoom-multiplier, 1));
+}
+
+.canvas-wrapper .canvas-edges > g[data-ce-width="extra"] .canvas-display-path {
+  stroke-width: calc(4.5px * var(--zoom-multiplier, 1));
+}
+
+/* ---------------------------------------------------------------------
+   关联边高亮
+   --------------------------------------------------------------------- */
+.canvas-wrapper .canvas-edges > g {
+  transition: opacity 0.15s ease;
+}
+
+.canvas-wrapper.ce-edge-highlight .canvas-edges > g:not(.ce-edge-connected):not(.is-focused) {
+  opacity: var(--ce-edge-dim, 0.35);
+}
+
+.canvas-wrapper.ce-edge-highlight .canvas-path-label-wrapper:not(.ce-edge-connected):not(.ce-edge-selected) {
+  opacity: var(--ce-edge-dim, 0.35);
+  transition: opacity 0.15s ease;
+}
+
+/* ---------------------------------------------------------------------
+   弹出菜单按钮
+   --------------------------------------------------------------------- */
+.canvas-menu .ce-menu-group {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.canvas-menu .ce-menu-group::before {
+  content: '';
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  align-self: center;
+  background: var(--background-modifier-border);
+}
+
+.canvas-menu .ce-menu-btn.is-active {
+  color: var(--text-accent);
+  background: var(--background-modifier-hover);
+}
+
+/* ---------------------------------------------------------------------
+   原生颜色面板扩展：追加更多颜色色块（换行显示在原生色块下方）
+   --------------------------------------------------------------------- */
+.canvas-menu .canvas-submenu.ce-color-submenu {
+  box-sizing: border-box;
+  width: 249px;
+  flex-wrap: wrap;
+}
+
+.canvas-menu .canvas-submenu.ce-color-submenu > .ce-extra-palette {
+  flex: 0 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--background-modifier-border);
+  box-sizing: border-box;
+}
+
+.canvas-menu .ce-extra-palette .canvas-color-picker-item.ce-extra-color {
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+/* 对齐快捷键设置 */
+.ce-shortcut-input {
+  width: 140px;
+  text-align: center;
+}
+
+.ce-align-shortcuts-tip {
+  margin: 4px 0 8px;
+}
+
+/* ---------------------------------------------------------------------
+   样式面板
+   --------------------------------------------------------------------- */
+.canvas-menu .canvas-submenu.ce-panel {
+  box-sizing: border-box;
+  width: 320px;
+  max-width: min(320px, 80vw);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.ce-panel .ce-panel-section + .ce-panel-section {
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 8px;
+}
+
+.ce-panel .ce-panel-title {
+  font-size: var(--font-ui-smaller);
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+  margin-bottom: 4px;
+}
+
+.ce-panel .ce-swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.ce-panel .ce-swatch-label {
+  flex: 0 0 34px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.canvas-menu .ce-panel button.ce-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s, 4px);
+  background: var(--interactive-normal, rgba(255, 255, 255, 0.06));
+  color: var(--text-muted);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.canvas-menu .ce-panel button.ce-swatch:hover {
+  background: var(--interactive-hover);
+  color: var(--text-normal);
+}
+
+.canvas-menu .ce-panel button.ce-swatch.is-active {
+  border-color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+  box-shadow: 0 0 0 1px var(--interactive-accent) inset;
+}
+
+.ce-panel .ce-swatch-icon {
+  display: block;
+  pointer-events: none;
+  color: currentColor;
+}
+
+/* 形状小图标 */
+.ce-swatch-icon.ce-shape-default,
+.ce-swatch-icon.ce-shape-diamond,
+.ce-swatch-icon.ce-shape-hexagon {
+  width: 16px;
+  height: 14px;
+  border: 1.5px solid currentColor;
+  box-sizing: border-box;
+}
+
+.ce-swatch-icon.ce-shape-default {
+  border-radius: 2px;
+}
+
+.ce-swatch-icon.ce-shape-circle {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.ce-swatch-icon.ce-shape-diamond {
+  transform: rotate(45deg) scale(0.78);
+  border-radius: 1px;
+}
+
+.ce-swatch-icon.ce-shape-hexagon {
+  border: none;
+  background: currentColor;
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+}
+
+/* 边框小图标 */
+.ce-swatch-icon.ce-border-solid,
+.ce-swatch-icon.ce-border-dashed,
+.ce-swatch-icon.ce-border-dotted,
+.ce-swatch-icon.ce-border-none {
+  width: 18px;
+  height: 13px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+
+.ce-swatch-icon.ce-border-dashed {
+  border-style: dashed;
+}
+
+.ce-swatch-icon.ce-border-dotted {
+  border-style: dotted;
+}
+
+.ce-swatch-icon.ce-border-none {
+  border-color: transparent;
+  background: linear-gradient(
+      to top right,
+      transparent calc(50% - 0.75px),
+      currentColor calc(50% - 0.75px),
+      currentColor calc(50% + 0.75px),
+      transparent calc(50% + 0.75px)
+    )
+    center / 100% 100% no-repeat;
+  opacity: 0.7;
+}
+
+/* 粗细小图标 */
+.ce-swatch-icon.ce-width-thin,
+.ce-swatch-icon.ce-width-medium,
+.ce-swatch-icon.ce-width-bold,
+.ce-swatch-icon.ce-width-extra {
+  width: 20px;
+  background: currentColor;
+  border-radius: 2px;
+}
+
+.ce-swatch-icon.ce-width-thin {
+  height: 1px;
+}
+
+.ce-swatch-icon.ce-width-medium {
+  height: 2px;
+}
+
+.ce-swatch-icon.ce-width-bold {
+  height: 3px;
+}
+
+.ce-swatch-icon.ce-width-extra {
+  height: 4px;
+}
+
+/* 线条小图标 */
+.ce-swatch-icon.ce-line-solid,
+.ce-swatch-icon.ce-line-dashed,
+.ce-swatch-icon.ce-line-flow {
+  width: 20px;
+  height: 0;
+  border-top: 2px solid currentColor;
+}
+
+.ce-swatch-icon.ce-line-dashed {
+  border-top-style: dashed;
+}
+
+.ce-swatch-icon.ce-line-flow {
+  border-top-style: dashed;
+  color: var(--text-accent);
+}
+
+.ce-swatch-icon.ce-line-wave {
+  width: 20px;
+  height: 10px;
+  border: none;
+  position: relative;
+}
+
+.ce-swatch-icon.ce-line-wave::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='10' viewBox='0 0 20 10'%3E%3Cpath d='M0 5 Q2.5 1 5 5 T10 5 T15 5 T20 5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='10' viewBox='0 0 20 10'%3E%3Cpath d='M0 5 Q2.5 1 5 5 T10 5 T15 5 T20 5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.ce-panel .ce-panel-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.canvas-menu .ce-panel button.ce-reset-btn {
+  height: auto;
+  padding: 2px 6px;
+  border: none;
+  border-radius: var(--radius-s, 4px);
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.canvas-menu .ce-panel button.ce-reset-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+/* =====================================================================
+   小地图（右侧下方悬浮概览；可点击、拖动、折叠）
+   ===================================================================== */
+
+.workspace-leaf-content[data-type="canvas"] {
+  --ce-minimap-width: 200px;
+  --ce-minimap-height: 140px;
+}
+
+.is-phone .workspace-leaf-content[data-type="canvas"] {
+  --ce-minimap-width: 140px;
+  --ce-minimap-height: 100px;
+}
+
+.ce-minimap {
+  position: absolute;
+  bottom: var(--size-4-2, 8px);
+  right: var(--size-4-2, 8px);
+  z-index: var(--layer-cover, 30);
+  box-sizing: border-box;
+  width: var(--ce-minimap-width, 200px);
+  height: var(--ce-minimap-height, 140px);
+  overflow: hidden;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  pointer-events: auto;
+}
+
+.ce-minimap-map {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.ce-minimap-map.is-dragging {
+  cursor: grabbing;
+}
+
+/* 仅用于把主题色变量解析成 Canvas 2D 可用的颜色。 */
+.ce-minimap-probe {
+  display: none;
+}
+
+/* 悬停时出现，也支持键盘聚焦；触屏设备上始终显示。 */
+.ce-minimap .ce-minimap-hide {
+  --icon-size: var(--icon-xs, 14px);
+  position: absolute;
+  top: var(--size-2-1, 4px);
+  right: var(--size-2-1, 4px);
+  padding: var(--size-2-1, 4px);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 5px);
+  background: var(--background-primary);
+  color: var(--icon-color, var(--text-muted));
+  box-shadow: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.ce-minimap:hover .ce-minimap-hide,
+.ce-minimap .ce-minimap-hide:focus-visible,
+.is-mobile .ce-minimap .ce-minimap-hide {
+  opacity: 1;
+}
+
+.ce-minimap .ce-minimap-hide:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+/* 折叠后保留一个原生风格的地图按钮在右下角。 */
+.ce-minimap-show {
+  position: absolute;
+  bottom: var(--size-4-2, 8px);
+  right: var(--size-4-2, 8px);
+  z-index: var(--layer-cover, 30);
+  pointer-events: auto;
+}
+
+.ce-minimap-show .canvas-control-item {
+  cursor: pointer;
+}
+
+/* =====================================================================
+   白板内精确搜索（顶部居中浮层、字词高亮、结果定位）
+   ===================================================================== */
+
+.ce-search-panel {
+  display: none;
+  position: absolute;
+  top: var(--size-4-3, 12px);
+  left: 50%;
+  z-index: var(--layer-menu, 65);
+  box-sizing: border-box;
+  width: min(620px, calc(100% - 28px));
+  max-width: calc(100% - 28px);
+  transform: translateX(-50%);
+  flex-direction: column;
+  gap: var(--size-4-1, 4px);
+  padding: var(--size-4-2, 8px);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l, 12px);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  box-shadow: var(--shadow-l, 0 8px 24px rgba(0, 0, 0, 0.2));
+  font-family: var(--font-interface);
+  pointer-events: auto;
+}
+
+.ce-search-panel.is-open {
+  display: flex;
+}
+
+.ce-search-main {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-1, 4px);
+  min-height: 34px;
+  padding: 2px var(--size-2-2, 6px);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  background: var(--background-secondary);
+  transition:
+    border-color 100ms ease,
+    box-shadow 100ms ease;
+}
+
+.ce-search-main:focus-within {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 1px var(--interactive-accent);
+}
+
+.ce-search-leading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  color: var(--text-muted);
+  --icon-size: 16px;
+}
+
+.ce-search-panel .ce-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  height: 28px;
+  margin: 0;
+  padding: 0 var(--size-2-1, 4px);
+  border: none !important;
+  border-radius: var(--radius-s, 5px);
+  outline: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-medium, 15px);
+  line-height: 28px;
+  appearance: none;
+}
+
+.ce-search-panel .ce-search-input::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+.ce-search-panel button.ce-search-icon-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-s, 5px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  --icon-size: 16px;
+  --button-radius: var(--radius-s, 5px);
+}
+
+.ce-search-panel button.ce-search-icon-btn.ce-search-prev,
+.ce-search-panel button.ce-search-icon-btn.ce-search-next,
+.ce-search-panel button.ce-search-icon-btn.ce-search-close {
+  display: inline-flex;
+}
+
+.ce-search-panel button.ce-search-icon-btn.ce-search-clear.is-visible {
+  display: inline-flex;
+}
+
+.ce-search-panel button.ce-search-icon-btn:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.ce-search-panel button.ce-search-icon-btn:focus-visible,
+.ce-search-panel button.ce-search-option:focus-visible,
+.ce-search-panel button.ce-search-scope:focus-visible,
+.ce-search-panel input.ce-search-input:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+.ce-search-panel button.ce-search-icon-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.ce-search-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-1, 4px);
+  min-height: 26px;
+  padding: 0 var(--size-2-1, 4px);
+}
+
+.ce-search-options {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.ce-search-panel button.ce-search-option,
+.ce-search-panel button.ce-search-scope {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--size-2-1, 4px);
+  height: 24px;
+  min-width: 28px;
+  margin: 0;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s, 5px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-smaller, 12px);
+  font-weight: var(--font-medium, 500);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 100ms ease,
+    background-color 100ms ease;
+}
+
+.ce-search-panel button.ce-search-option:hover,
+.ce-search-panel button.ce-search-scope:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.ce-search-panel button.ce-search-option.is-active {
+  border-color: var(--interactive-accent);
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.ce-search-panel button.ce-search-option.is-muted {
+  opacity: 0.45;
+}
+
+.ce-search-panel button.ce-search-scope {
+  margin-left: 2px;
+  padding: 0 8px;
+  color: var(--text-muted);
+  font-weight: var(--font-normal, 400);
+}
+
+.ce-search-spacer {
+  flex: 1 1 auto;
+  min-width: 8px;
+}
+
+.ce-search-count {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller, 12px);
+  font-variant-numeric: tabular-nums;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ce-search-count:empty {
+  display: none;
+}
+
+.ce-search-panel.is-error .ce-search-count {
+  color: var(--text-error);
+}
+
+.ce-search-preview {
+  display: none;
+  align-items: baseline;
+  gap: var(--size-4-2, 8px);
+  min-width: 0;
+  padding: var(--size-4-1, 4px) var(--size-2-2, 6px) 1px;
+  border-top: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small, 13px);
+  line-height: 1.45;
+}
+
+.ce-search-preview.is-visible {
+  display: flex;
+}
+
+.ce-search-preview-source {
+  flex: 0 1 auto;
+  max-width: 42%;
+  overflow: hidden;
+  padding: 1px 6px;
+  border-radius: var(--radius-s, 5px);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller, 12px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ce-search-preview-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-normal);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ce-search-panel .ce-search-preview-text mark {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: #ff3352;
+  color: #1a0005;
+}
+
+.ce-search-error-text {
+  color: var(--text-error);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.ce-search-overview-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small, 13px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ce-search-overview-hint::before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #ff2e4d;
+  box-shadow: 0 0 0 1px rgba(80, 0, 16, 0.45);
+  content: '';
+  vertical-align: 0.05em;
+}
+
+/* 原生文字节点高亮：使用不透明的高饱和鲜红，避免半透明红叠在暗色上发棕。 */
+::highlight(ce-search-matches) {
+  background-color: #ff3352;
+  color: #1a0005;
+}
+
+::highlight(ce-search-current) {
+  background-color: #ff1744;
+  color: #1a0005;
+}
+
+/*
+ * 画布上的命中提示：加粗红色描边并缓慢闪烁（约 0.8–1 Hz，低于高频闪烁阈值）。
+ * 只脉冲描边颜色，不改变卡片透明度或文字，方便快速扫视又不影响阅读。
+ */
+@keyframes ce-search-outline-pulse {
+  0%,
+  100% {
+    outline-color: #ff2442;
+  }
+  50% {
+    outline-color: #ff4d6d;
+  }
+}
+
+@keyframes ce-search-active-outline-pulse {
+  0%,
+  100% {
+    outline-color: #ff1744;
+  }
+  50% {
+    outline-color: #ff4161;
+  }
+}
+
+@keyframes ce-search-stroke-pulse {
+  0%,
+  100% {
+    stroke: #ff2442;
+  }
+  50% {
+    stroke: #ff4d6d;
+  }
+}
+
+@keyframes ce-search-active-stroke-pulse {
+  0%,
+  100% {
+    stroke: #ff1744;
+  }
+  50% {
+    stroke: #ff4161;
+  }
+}
+
+/* 未定位时给命中的元素一圈加粗、会闪烁的红边；当前项更厚更亮、节奏更快。 */
+.canvas-wrapper .canvas-node.ce-search-hit {
+  outline: 4px solid #ff2442;
+  outline-offset: 3px;
+  border-radius: var(--radius-m, 8px);
+  animation: ce-search-outline-pulse 1.2s ease-in-out infinite;
+}
+
+.canvas-wrapper .canvas-node.ce-search-hit.ce-search-active {
+  outline: 5px solid #ff1744;
+  outline-offset: 4px;
+  animation-name: ce-search-active-outline-pulse;
+  animation-duration: 0.78s;
+}
+
+.canvas-wrapper .canvas-edges > g.ce-search-hit .canvas-display-path {
+  stroke: #ff2442;
+  stroke-width: calc(5px * var(--zoom-multiplier, 1));
+  animation: ce-search-stroke-pulse 1.2s ease-in-out infinite;
+}
+
+.canvas-wrapper .canvas-edges > g.ce-search-hit.ce-search-active .canvas-display-path {
+  stroke: #ff1744;
+  stroke-width: calc(6.5px * var(--zoom-multiplier, 1));
+  filter: drop-shadow(0 0 3px rgba(255, 23, 68, 0.72));
+  animation-name: ce-search-active-stroke-pulse;
+  animation-duration: 0.78s;
+}
+
+.canvas-wrapper .canvas-path-label-wrapper.ce-search-hit {
+  opacity: 1 !important;
+}
+
+.canvas-wrapper .canvas-path-label-wrapper.ce-search-hit .canvas-path-label {
+  border-radius: var(--radius-s, 5px);
+  outline: 3px solid #ff2442;
+  outline-offset: 1px;
+  animation: ce-search-outline-pulse 1.2s ease-in-out infinite;
+}
+
+.canvas-wrapper .canvas-path-label-wrapper.ce-search-active .canvas-path-label {
+  outline: 4px solid #ff1744;
+  outline-offset: 2px;
+  animation: ce-search-active-outline-pulse 0.78s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-wrapper .canvas-node.ce-search-hit,
+  .canvas-wrapper .canvas-path-label-wrapper.ce-search-hit .canvas-path-label {
+    animation-duration: 2.4s;
+  }
+
+  .canvas-wrapper .canvas-node.ce-search-hit.ce-search-active,
+  .canvas-wrapper .canvas-path-label-wrapper.ce-search-active .canvas-path-label {
+    animation-duration: 1.8s;
+  }
+
+  .canvas-wrapper .canvas-edges > g.ce-search-hit .canvas-display-path,
+  .canvas-wrapper .canvas-edges > g.ce-search-hit.ce-search-active .canvas-display-path {
+    animation-duration: 2s;
+  }
+}
+
+.ce-search-toggle.is-active {
+  background: var(--background-modifier-hover);
+  color: var(--text-accent);
+}
+
+.is-mobile .ce-search-panel {
+  top: var(--size-4-2, 8px);
+  width: calc(100% - 16px);
+  max-width: calc(100% - 16px);
+  padding: var(--size-4-2, 8px);
+}
+
+.is-mobile .ce-search-preview-source {
+  max-width: 38%;
+}

@@ -1,0 +1,250 @@
+import type { Scope } from 'obsidian';
+
+export type NodeShape =
+  | 'default'
+  | 'circle'
+  | 'diamond'
+  | 'hexagon';
+
+export type NodeBorder = 'solid' | 'dashed' | 'dotted' | 'none';
+
+/** 节点边框粗细：不存值 = 细（原生 1px） */
+export type NodeBorderWidth = 'medium' | 'bold' | 'extra';
+
+export type EdgeLine = 'solid' | 'dashed' | 'flow' | 'wave';
+
+export type AlignActionId =
+  | 'left'
+  | 'horizontalCenter'
+  | 'right'
+  | 'top'
+  | 'verticalCenter'
+  | 'bottom'
+  | 'arrangeHorizontal'
+  | 'arrangeVertical'
+  | 'arrangeGrid'
+  | 'distributeHorizontal'
+  | 'distributeVertical'
+  | 'justifyHorizontal'
+  | 'justifyVertical';
+
+/** 边线粗细：不存值 = 标准（原生 2px * zoomMultiplier） */
+export type EdgeLineWidth = 'thin' | 'bold' | 'extra';
+
+export interface EnhancerNodeStyle {
+  shape?: NodeShape;
+  border?: NodeBorder;
+  width?: NodeBorderWidth;
+}
+
+export interface EnhancerEdgeStyle {
+  line?: EdgeLine;
+  width?: EdgeLineWidth;
+}
+
+/** 写入 node/edge unknownData 的键名，可随 .canvas 文件持久化 */
+export const STYLE_KEY = 'enhancer';
+
+export interface CanvasEnhancerSettings {
+  enableNodeStyles: boolean;
+  enableEdgeStyles: boolean;
+  /** 在白板右下角显示可折叠的小地图 */
+  enableMinimap: boolean;
+  /** 在白板内按 Ctrl/Cmd + F 精确搜索文字 */
+  enableCanvasSearch: boolean;
+  /** 搜索范围：Markdown 文件节点正文、连线标签、分组标签、网页链接 */
+  searchNoteContent: boolean;
+  searchEdgeLabels: boolean;
+  searchGroupLabels: boolean;
+  searchLinks: boolean;
+  enableEdgeHighlight: boolean;
+  edgeHighlightOpacity: number;
+  enableFlipEdges: boolean;
+  enableSelectConnected: boolean;
+  enableTidy: boolean;
+  /** 在白板内按 Ctrl/Cmd + G 将所选内容创建为原生分组 */
+  enableQuickGroup: boolean;
+  tidyGap: number;
+  /** 0 表示自动 */
+  tidyColumns: number;
+  /** 普通鼠标滚轮直接缩放画布 */
+  enableWheelZoom: boolean;
+  /** 反转滚轮缩放方向 */
+  wheelZoomInvert: boolean;
+  /** 允许越过原生的最远缩小限制，缩到足以看见整张白板 */
+  enableExtendedZoomOut: boolean;
+  /** 高清导出 PNG 的仓库内目标文件夹；留空表示每次使用系统保存对话框 */
+  hdExportFolder: string;
+  /** 高清导出 PNG 的文件名模板；不含 .png 扩展名 */
+  hdExportFileName: string;
+  /** 从有颜色的节点拖出连线时继承节点颜色 */
+  inheritEdgeColor: boolean;
+  /** 选中节点后按住 Alt 点击画布空白处，将所选节点移动到点击位置 */
+  enableAltClickMove: boolean;
+  /** 在划布原生颜色面板中追加自定义颜色 */
+  enableCustomColors: boolean;
+  /** 自定义颜色列表（#rrggbb） */
+  customColors: string[];
+  /** 启用节点对齐快捷键 */
+  enableAlignShortcuts: boolean;
+  /** 对齐动作 → 按键序列（例如 44 表示连续按两次 4） */
+  alignShortcuts: Record<AlignActionId, string>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Obsidian 白板运行时内部类型（未公开 API，仅描述我们用到的部分）        */
+/* ------------------------------------------------------------------ */
+
+export interface CanvasNodeLike {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color?: string;
+  unknownData: Record<string, any>;
+  nodeEl: HTMLElement;
+  containerEl: HTMLElement;
+  contentEl: HTMLElement;
+  labelEl?: HTMLElement;
+  text?: string;
+  label?: string;
+  url?: string;
+  filePath?: string;
+  file?: { path: string; name: string; basename: string; extension: string } | null;
+  canvas: CanvasLike;
+  getData(): any;
+  setData(data: any): void;
+  moveTo(pos: { x: number; y: number }): void;
+  moveAndResize?(rect: { x: number; y: number; width: number; height: number }): void;
+  render(): void;
+  select(): void;
+  deselect(): void;
+  startEditing?(): void;
+  getBBox?(): CanvasBounds;
+}
+
+export interface CanvasEdgeLike {
+  id: string;
+  from: { node: CanvasNodeLike; side: string; end: string };
+  to: { node: CanvasNodeLike; side: string; end: string };
+  color?: string;
+  label?: string;
+  unknownData: Record<string, any>;
+  lineGroupEl?: SVGElement | null;
+  lineEndGroupEl?: SVGElement | null;
+  labelElement?: { wrapperEl?: HTMLElement | null } | null;
+  path?: { interaction?: SVGPathElement | null; display?: SVGPathElement | null } | null;
+  canvas: CanvasLike;
+  getData(): any;
+  setData(data: any): void;
+  render(): void;
+  updatePath(): void;
+  select(): void;
+  deselect(): void;
+  getBBox?(): CanvasBounds;
+}
+
+export type CanvasElement = CanvasNodeLike | CanvasEdgeLike;
+
+export interface CanvasBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+export interface CanvasViewLike {
+  contentEl: HTMLElement;
+  containerEl?: HTMLElement;
+  canvas?: CanvasLike;
+  file?: { path?: string; name?: string; basename?: string } | null;
+  /** 视图级快捷键作用域：优先于窗口根作用域中的全局命令快捷键 */
+  scope?: Scope;
+}
+
+export interface CanvasMenuLike {
+  canvas: CanvasLike;
+  containerEl: HTMLElement;
+  menuEl: HTMLElement;
+  render(rendered?: boolean): void;
+}
+
+export interface CanvasLike {
+  nodes: Map<string, CanvasNodeLike>;
+  edges: Map<string, CanvasEdgeLike>;
+  selection: Set<CanvasElement>;
+  wrapperEl: HTMLElement;
+  canvasEl: HTMLElement;
+  canvasControlsEl?: HTMLElement;
+  menu: CanvasMenuLike;
+  readonly: boolean;
+  view: CanvasViewLike;
+  updateSelection(cb: () => void, ...rest: any[]): any;
+  requestFrame(t?: number): any;
+  /** 相机当前缩放（log2）及线性缩放倍率 */
+  zoom?: number;
+  scale?: number;
+  x?: number;
+  y?: number;
+  tx?: number;
+  ty?: number;
+  viewportChanged?: boolean;
+  onResize?(): void;
+  deselectAll?(): void;
+  select?(el: CanvasElement): void;
+  canvasRect?: DOMRect & { cx?: number; cy?: number };
+  /** 原生 Canvas 内部方法：立即设置相机中心与 log2 缩放 */
+  setViewport?(x: number, y: number, zoom: number): void;
+  /** 屏幕坐标（clientX/clientY）→ 画布坐标 */
+  posFromClient?(pos: { x: number; y: number }): { x: number; y: number };
+  /** 原生 Canvas 内部方法：将指定画布坐标移动到视口中央，保持缩放比例 */
+  panTo?(x: number, y: number): void;
+  /** 原生 Canvas 内部方法：当前视口对应的画布坐标范围 */
+  getViewportBBox?(): CanvasBounds;
+  requestSave(pushHistory?: boolean): void;
+  zoomToSelection(): void;
+  zoomBy?(delta: number, center?: { x: number; y: number }): void;
+  zoomToBbox?(bbox: CanvasBounds): void;
+  zoomCenter?: { x: number; y: number } | null;
+  tZoom?: number;
+  screenshotting?: boolean;
+  markViewportChanged?(): void;
+  domPosFromEvt?(ev: MouseEvent): { x: number; y: number };
+  posFromEvt?(ev: MouseEvent): { x: number; y: number };
+  addEdge?(edge: CanvasEdgeLike): void;
+  /** 原生 Canvas 内部方法：创建分组节点，默认会保存、选中新分组并聚焦标签编辑 */
+  createGroupNode?(options: {
+    pos: { x: number; y: number; width: number; height: number };
+    size?: { x: number; y: number; width: number; height: number };
+    label?: string;
+    save?: boolean;
+    focus?: boolean;
+  }): CanvasNodeLike;
+  getContainingNodes?(bbox: any): CanvasNodeLike[];
+  gridSpacing?: number;
+  pauseAnimation?: number;
+  isHoldingSpace?: boolean;
+  isDragging?: boolean;
+}
+
+export function isEdge(el: any): el is CanvasEdgeLike {
+  return !!(el && el.from && el.from.node && el.to && el.to.node);
+}
+
+export function isNode(el: any): el is CanvasNodeLike {
+  return !!(el && !isEdge(el) && el.nodeEl && typeof el.moveTo === 'function');
+}
+
+export function isGroupNode(node: CanvasNodeLike): boolean {
+  return !!node.nodeEl?.classList.contains('canvas-node-group');
+}
+
+export function edgeTargetElements(edge: CanvasEdgeLike): Element[] {
+  const els: Array<Element | null | undefined> = [
+    edge.lineGroupEl,
+    edge.lineEndGroupEl,
+    edge.labelElement?.wrapperEl,
+  ];
+  return els.filter((el): el is Element => !!el);
+}
