@@ -5,5 +5,6 @@
   "minAppVersion": "1.5.0",
   "description": "Enhance Obsidian Canvas with node shapes and borders, animated edges, linked-edge highlights, tidy layout, a collapsible minimap, precise in-canvas search, and quick grouping.",
   "author": "Tommyuan",
+  "authorUrl": "https://github.com/Tommyuan404",
   "isDesktopOnly": false
 }
