@@ -1,20 +1,48 @@
 # Tommyuan Canvas Enhancer
 
-Enhance Obsidian Canvas with richer node and edge styles, text splitting and merging, locked group membership, practical layout tools, a collapsible minimap, precise in-canvas search, high-resolution PNG export, and customizable plugin toolbar order.
+## 中文说明
 
-The plugin works locally inside Obsidian. Its settings page supports English and Simplified Chinese: it follows Obsidian's interface language by default, and you can change it from **Language** at the top of the settings page. Other on-screen controls are currently in Simplified Chinese.
+作者：Tommyuan
 
-## 更新日志 / Changelog
+**Tommyuan Canvas Enhancer** 是一个增强 Obsidian 原生白板的插件，所有处理都在本地完成。插件设置页面支持简体中文和英文：默认跟随 Obsidian 的界面语言，也可在设置页最顶部的「界面语言」中手动切换；其余操作界面目前仍为简体中文。
 
-这里按本地发布日期记录每个日期新增的功能。 New features are recorded below by their local release date.
+主要功能：
+
+- **节点与连线样式**：节点可设圆形、菱形、六边形，边框可设虚线、点线、无边框及粗细；连线可设虚线、波浪线、流动虚线和粗细；新拖出的连线可继承起点节点的颜色；可扩充原生颜色选择器。
+- **布局与连接**：所选节点可网格整理；可翻转连线方向、选择相连节点并逐层扩展；`Alt` + 点击空白处可移动所选节点；`Ctrl+G` / `Cmd+G` 可快速把所选节点创建为原生分组。
+- **高亮与导航**：选中节点时高亮关联连线；右下角可折叠小地图；可用滚轮以鼠标位置为中心缩放，并可突破原生的最远缩小限制查看整张白板。
+- **白板内精确搜索**：在白板中按 `Ctrl+F` / `Cmd+F` 打开，默认按字面量匹配并统计数量，支持区分大小写、全词和正则表达式；可搜索卡片文字、Markdown 正文、连线标签、分组标签与链接，并在小地图和画布上标记命中位置。
+- **高清 PNG 导出**：将所选内容以最高 2 倍倍率导出为 PNG，超大选区会自动降低倍率；可指定仓库内保存文件夹及带日期、时间、白板名称占位符的文件名，不覆盖旧文件。
+- **自定义对齐快捷键**：可自行设置按键序列，快速执行对齐、排列、分布和拉伸。
+- **插件工具栏按钮排序**：设置页顶部「界面语言」下方新增排序界面，可拖动行左侧手柄或点击上下箭头，仅调整本插件追加的按钮顺序，默认依次为「锁定／解锁分组、增强样式、翻转边方向、拆分节点、合并节点、高清导出 PNG」。顺序自动保存，重开或重载后仍保留，也可一键恢复默认；按钮仍按当前选择与功能开关自动显示或隐藏，Obsidian 原生按钮的位置和顺序完全不变。
+- **锁定分组成员**：选中分组后点击工具栏锁按钮，分组右上角会出现锁角标，按钮变为解锁图标。锁定的是组合关系而非位置：成员仍可单独移动，移动分组时锁定的成员会一起移动；多个分组重叠时，无论拖动哪一方，都不会把已受保护的成员误拉走。未锁定时仍可通过位置添加节点，锁定后新增节点不再自动纳入，解锁即恢复原生行为。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强 → 锁定分组成员** 中启用或停用；停用不会删除已有锁数据。锁定、解锁支持撤销 / 重做并随白板保存。
+- **拆分节点**：选中单个原生文本卡片，点击浮动工具栏的拆分图标，在弹出的小面板中选择以每行、以空行或以独立成行的分隔符（`---`）拆分。不会创建分组；拆分结果在原位置下方依次排列，每个节点的宽度不小于新建文本节点的默认宽度（250 px），高度自动适应内容。
+- **合并节点**：选中两个或更多原生文本卡片，点击合并图标，选择「合并后，贴着合」（单换行连接）或「合并后，隔着合」（空行连接）。节点按从上到下的顺序合并，结果沿用最上方节点的位置、颜色与样式，宽度取所选节点中的最大值（不小于默认宽度）。
+- 拆分与合并可分别在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强** 中关闭，可使用 Obsidian 原生撤销 / 重做恢复操作。目前仅支持原生文本节点。
+
+安装方式：可在 Obsidian 的 **设置 → 第三方插件 → 浏览** 中搜索 **Tommyuan Canvas Enhancer** 安装；也可以从 GitHub Release 下载 `main.js`、`manifest.json`、`styles.css`，放到库的 `.obsidian/plugins/tommyuan-canvas-enhancer/` 文件夹后启用。
+
+本项目采用 [MIT 许可证](LICENSE)。
+
+## 更新日志
+
+这里按本地发布日期记录每个日期新增的功能。
 
 ### 2026-12-24 · v0.9.0
 
-- **设置页语言切换 / Bilingual settings**：设置页最顶部新增「界面语言」，可选择跟随 Obsidian、简体中文或 English；切换后立即生效并保存，所有设置项和新增功能的说明都提供中英文。 / Added a **Language** selector at the very top of the settings page with Follow Obsidian, Simplified Chinese, and English options. The choice applies immediately, is saved, and all settings plus new feature toggles include English and Chinese copy.
-- **拆分节点 / Split node**：选中单个原生文本节点后，可从弹出面板选择按每行、按空行或按分隔符（`---`）拆分。不创建分组；片段从原位置向下排列，宽度不小于默认新建文本节点宽度，高度自动适应内容。 / Split one native text card by every line, by blank lines, or by standalone `---` lines from a mouse-selectable panel. No groups are created, fragments stack downward, each is at least the default new-node width, and heights fit the content.
-- **合并节点 / Merge nodes**：选中两个或更多原生文本节点后，可选择「合并后，贴着合」（单换行连接）或「合并后，隔着合」（空行连接）。按从上到下的顺序合并，沿用最上方节点的位置、颜色和样式，宽度取所选最大值。 / Merge two or more native text cards from top to bottom, either tightly with single line breaks or spaced with blank lines. The result keeps the top node's position, color, and style, and uses the widest selected width.
-- **分组成员锁定 / Lock group membership**：选中分组后点击工具栏锁按钮，即可固定成员组合；分组右上角显示锁角标，按钮变为解锁。锁定的是成员关系而不是位置：成员仍可单独移动，移动分组时锁定的成员会一起移动；分组重叠时不会把其他锁定分组的成员误拉走。未锁定时仍按原生方式向内添加节点，解锁即恢复原生行为。锁定记录随白板保存并支持撤销／重做。 / Lock or unlock group membership from the Canvas toolbar. This locks the member combination, not positions, so members can still be moved individually but stay with their group and cannot be stolen when groups overlap. Unlocked groups keep native behavior and accept nodes by position; locks persist in the `.canvas` file and support undo/redo.
-- **插件工具栏按钮排序 / Custom plugin toolbar order**：设置页顶部语言选项下方可拖动或使用上下箭头调整本插件追加的按钮顺序，默认顺序为「锁定／解锁分组、增强样式、翻转边方向、拆分节点、合并节点、高清导出 PNG」。顺序自动保存并支持恢复默认；Obsidian 原生按钮完全不动。 / Reorder only the six buttons added by Canvas Enhancer by dragging or using up/down arrows. Changes save automatically, persist across reloads, and can be reset to default; Obsidian's native toolbar buttons are never moved or modified.
+- **设置页语言切换**：设置页最顶部新增「界面语言」，可选择跟随 Obsidian、简体中文或 English；切换后立即生效并保存，所有设置项和新增功能的说明都提供中英文。
+- **拆分节点**：选中单个原生文本节点后，可从弹出面板选择按每行、按空行或按分隔符（`---`）拆分。不创建分组；片段从原位置向下排列，宽度不小于默认新建文本节点宽度，高度自动适应内容。
+- **合并节点**：选中两个或更多原生文本节点后，可选择「合并后，贴着合」（单换行连接）或「合并后，隔着合」（空行连接）。按从上到下的顺序合并，沿用最上方节点的位置、颜色和样式，宽度取所选最大值。
+- **分组成员锁定**：选中分组后点击工具栏锁按钮，即可固定成员组合；分组右上角显示锁角标，按钮变为解锁。锁定的是成员关系而不是位置：成员仍可单独移动，移动分组时锁定的成员会一起移动；分组重叠时不会把其他锁定分组的成员误拉走。未锁定时仍按原生方式向内添加节点，解锁即恢复原生行为。锁定记录随白板保存并支持撤销／重做。
+- **插件工具栏按钮排序**：设置页顶部语言选项下方可拖动或使用上下箭头调整本插件追加的按钮顺序，默认顺序为「锁定／解锁分组、增强样式、翻转边方向、拆分节点、合并节点、高清导出 PNG」。顺序自动保存并支持恢复默认；Obsidian 原生按钮完全不动。
+
+---
+
+## About
+
+Enhance Obsidian Canvas with richer node and edge styles, text splitting and merging, locked group membership, practical layout tools, a collapsible minimap, precise in-canvas search, high-resolution PNG export, and customizable plugin toolbar order.
+
+The plugin works locally inside Obsidian. Its settings page supports English and Simplified Chinese: it follows Obsidian's interface language by default, and you can change it from **Language** at the top of the settings page. Other on-screen controls are currently in Simplified Chinese.
 
 ## Features
 
@@ -93,8 +121,6 @@ The plugin works locally inside Obsidian. Its settings page supports English and
 
 ### From Obsidian Community plugins
 
-Once the plugin is published in the community directory:
-
 1. Open **Settings → Community plugins** in Obsidian.
 2. Select **Browse** and search for **Tommyuan Canvas Enhancer**.
 3. Select **Install**, then **Enable**.
@@ -153,29 +179,3 @@ npm run build
 ## License
 
 [MIT](LICENSE)
-
----
-
-## 中文说明
-
-作者：Tommyuan
-
-**Tommyuan Canvas Enhancer** 是一个增强 Obsidian 原生白板的插件，所有处理都在本地完成。插件设置页面支持简体中文和英文：默认跟随 Obsidian 的界面语言，也可在设置页最顶部的「界面语言」中手动切换；其余操作界面目前仍为简体中文。
-
-主要功能：
-
-- **节点与连线样式**：节点可设圆形、菱形、六边形，边框可设虚线、点线、无边框及粗细；连线可设虚线、波浪线、流动虚线和粗细；新拖出的连线可继承起点节点的颜色；可扩充原生颜色选择器。
-- **布局与连接**：所选节点可网格整理；可翻转连线方向、选择相连节点并逐层扩展；`Alt` + 点击空白处可移动所选节点；`Ctrl+G` / `Cmd+G` 可快速把所选节点创建为原生分组。
-- **高亮与导航**：选中节点时高亮关联连线；右下角可折叠小地图；可用滚轮以鼠标位置为中心缩放，并可突破原生的最远缩小限制查看整张白板。
-- **白板内精确搜索**：在白板中按 `Ctrl+F` / `Cmd+F` 打开，默认按字面量匹配并统计数量，支持区分大小写、全词和正则表达式；可搜索卡片文字、Markdown 正文、连线标签、分组标签与链接，并在小地图和画布上标记命中位置。
-- **高清 PNG 导出**：将所选内容以最高 2 倍倍率导出为 PNG，超大选区会自动降低倍率；可指定仓库内保存文件夹及带日期、时间、白板名称占位符的文件名，不覆盖旧文件。
-- **自定义对齐快捷键**：可自行设置按键序列，快速执行对齐、排列、分布和拉伸。
-- **插件工具栏按钮排序**：设置页顶部「界面语言」下方新增排序界面，可拖动行左侧手柄或点击上下箭头，仅调整本插件追加的按钮顺序，默认依次为「锁定／解锁分组、增强样式、翻转边方向、拆分节点、合并节点、高清导出 PNG」。顺序自动保存，重开或重载后仍保留，也可一键恢复默认；按钮仍按当前选择与功能开关自动显示或隐藏，Obsidian 原生按钮的位置和顺序完全不变。
-- **锁定分组成员**：选中分组后点击工具栏锁按钮，分组右上角会出现锁角标，按钮变为解锁图标。锁定的是组合关系而非位置：成员仍可单独移动，移动分组时锁定的成员会一起移动；多个分组重叠时，无论拖动哪一方，都不会把已受保护的成员误拉走。未锁定时仍可通过位置添加节点，锁定后新增节点不再自动纳入，解锁即恢复原生行为。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强 → 锁定分组成员** 中启用或停用；停用不会删除已有锁数据。锁定、解锁支持撤销 / 重做并随白板保存。
-- **拆分节点**：选中单个原生文本卡片，点击浮动工具栏的拆分图标，在弹出的小面板中选择以每行、以空行或以独立成行的分隔符（`---`）拆分。不会创建分组；拆分结果在原位置下方依次排列，每个节点的宽度不小于新建文本节点的默认宽度（250 px），高度自动适应内容。
-- **合并节点**：选中两个或更多原生文本卡片，点击合并图标，选择「合并后，贴着合」（单换行连接）或「合并后，隔着合」（空行连接）。节点按从上到下的顺序合并，结果沿用最上方节点的位置、颜色与样式，宽度取所选节点中的最大值（不小于默认宽度）。
-- 拆分与合并可分别在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强** 中关闭，可使用 Obsidian 原生撤销 / 重做恢复操作。目前仅支持原生文本节点。
-
-安装方式：上架后可在 Obsidian 的 **设置 → 第三方插件 → 浏览** 中搜索 **Tommyuan Canvas Enhancer**；也可以从 GitHub Release 下载 `main.js`、`manifest.json`、`styles.css`，放到库的 `.obsidian/plugins/tommyuan-canvas-enhancer/` 文件夹后启用。
-
-本项目采用 [MIT 许可证](LICENSE)。
