@@ -209,7 +209,7 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     domainModeHeading: '领域模式',
     domainMode: {
       name: '领域模式（缩远看分组结构，放大看内容）',
-      desc: '缩小画布时，按 Obsidian 原生「创建分组」的标题来阅读结构：当画布缩放比例不超过设定阈值时，所有有标题的原生分组——不管是第几层、有没有嵌套在内——都同时把标题以大字居中显示在各自范围的中央，并暂时隐藏最外层分组内的卡片内容，方便缩远看整体结构。阈值只此一个，统一控制外层与所有内层：缩到阈值以内大家一起出现，放大超过阈值大家一起收起并立即完全恢复原生画布，不会出现“先只显示外层、放大后才换成内层”的分段切换。未命名的分组不产生标题；普通文件节点、文本节点自身不会成为领域标题。原生彩色左上角分组标签是否与居中大标题同时显示，由下方选项控制。只改变显示方式，不会修改任何分组、卡片或连线数据。',
+      desc: '缩小画布时，按 Obsidian 原生「创建分组」的标题来阅读结构：当画布缩放比例不超过设定阈值时，所有有标题的原生分组——不管是第几层、有没有嵌套在内——都同时把标题以大字居中显示在各自范围的中央，并暂时隐藏最外层分组内的卡片内容、所有连线（含线身与箭头）及连线标签，方便缩远只看整体结构。阈值只此一个，统一控制外层与所有内层：缩到阈值以内大家一起出现，放大超过阈值大家一起收起并立即完全恢复原生画布，不会出现“先只显示外层、放大后才换成内层”的分段切换。未命名的分组不产生标题；普通文件节点、文本节点自身不会成为领域标题。原生彩色左上角分组标签是否与居中大标题同时显示，由下方选项控制。只改变显示方式，不会修改任何分组、卡片或连线数据。',
     },
     domainModeKeepNativeLabels: {
       name: '同时显示原生分组左上角标题',
@@ -386,7 +386,7 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     domainModeHeading: 'Domain mode',
     domainMode: {
       name: 'Domain mode (group structure when zoomed out, content when zoomed in)',
-      desc: 'When you zoom out, read the canvas through the titles of native Obsidian groups: whenever the canvas zoom is at or below the configured threshold, every labeled native group — outermost or nested at any depth — simultaneously shows its title in large type at the center of its own range. Card contents inside the outermost groups are temporarily hidden so the overall structure stands out. That single threshold governs every level: zoom to or below it and all outer and inner titles appear together; zoom past it and all of them disappear together as the fully native canvas returns immediately. There is no separate inner threshold and no staged “outer first, inner later” switching. Unnamed groups produce no title, and file or text cards never become domain titles themselves. Whether the native colored top-left group labels stay visible alongside the centered titles is controlled by the option below. This is display-only and never changes groups, cards, or edges.',
+      desc: 'When you zoom out, read the canvas through the titles of native Obsidian groups: whenever the canvas zoom is at or below the configured threshold, every labeled native group — outermost or nested at any depth — simultaneously shows its title in large type at the center of its own range. Card contents inside the outermost groups, along with all canvas connections (lines and arrowheads) and edge labels, are temporarily hidden so only the overall structure stands out. That single threshold governs every level: zoom to or below it and all outer and inner titles appear together; zoom past it and all of them disappear together as the fully native canvas returns immediately. There is no separate inner threshold and no staged “outer first, inner later” switching. Unnamed groups produce no title, and file or text cards never become domain titles themselves. Whether the native colored top-left group labels stay visible alongside the centered titles is controlled by the option below. This is display-only and never changes groups, cards, or edges.',
     },
     domainModeKeepNativeLabels: {
       name: 'Also show native top-left group titles',

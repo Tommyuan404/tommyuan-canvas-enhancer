@@ -1,7 +1,7 @@
 {
   "id": "tommyuan-canvas-enhancer",
   "name": "Tommyuan Canvas Enhancer",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "minAppVersion": "1.16.2",
   "description": "Enhance Canvas with node and edge styles, nested group domain-mode titles, a live zoom indicator, stronger edge-connection snapping, text split/merge, locked groups, tidy layout, minimap, precise search, HD PNG export, and bilingual settings.",
   "author": "Tommyuan",

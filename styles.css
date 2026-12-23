@@ -1287,6 +1287,13 @@
   white-space: nowrap;
 }
 
+/* 连线位于独立的 SVG 层，连线注释则是画布直属的浮动层，不在卡片节点内部。
+   领域模式只阅读分组结构，因此连同线身、箭头与注释一起隐藏；退出时随类名移除自动恢复。 */
+.canvas-wrapper.ce-domain-active .canvas-edges,
+.canvas-wrapper.ce-domain-active .canvas-path-label-wrapper {
+  visibility: hidden !important;
+}
+
 /* 关闭“同时显示原生分组左上角标题”时，才隐藏原生小标签；开启时原生彩色标签与居中大标题并存。 */
 .canvas-wrapper.ce-domain-active.ce-domain-hide-native-labels .canvas-node-group.ce-domain-managed > .canvas-group-label {
   visibility: hidden !important;

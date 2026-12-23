@@ -12,7 +12,7 @@
 - **布局与连接**：所选节点可网格整理；可翻转连线方向、选择相连节点并逐层扩展；`Alt` + 点击空白处可移动所选节点；`Ctrl+G` / `Cmd+G` 可快速把所选节点创建为原生分组；连线时可将目标节点吸附范围增强为原来的 3 倍，缩得很小时仍保证约 12 屏幕像素的有效吸附半径（默认开启，可在「操作增强 → 连线时增强节点吸附范围」关闭）。
 - **高亮与导航**：选中节点时高亮关联连线；右下角可折叠小地图；可用滚轮以鼠标位置为中心缩放，并可突破原生的最远缩小限制查看整张白板。
 - **左下角缩放倍率**：每个白板视图左下角实时显示当前缩放百分比，滚轮、按钮、快捷键、缩放动画与「缩放至适合」都会同步更新；只是只读浮层，不拦截鼠标、不参与缩放。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 滚轮缩放 → 左下角显示缩放倍率** 中关闭（默认开启）。
-- **领域模式（缩远看分组结构，放大看内容）**：开启后（默认开启），缩小画布到设定阈值以内时，按 Obsidian 原生「创建分组」的标题阅读结构：所有有标题的分组——无论最外层还是任意嵌套内层——都在同一时刻以大字居中显示在各自范围的中央，暂时隐藏最外层分组内的卡片内容；未命名分组不产生标题，普通文件／文本节点自身也不会成为领域标题。一个阈值统一控制全部层级：只要缩放不超过它，外层和内层大标题同时出现；放大超过它，全部一起收起并立即完全恢复原生画布，没有单独的内层阈值或分段切换。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 领域模式** 中调节开关、“缩到多小开始显示大标题”（%）、是否同时显示原生左上角分组标题与“居中大标题最大有多大（像素）”。「同时显示原生分组左上角标题」默认开启：原生彩色小标签（包括外层与各层嵌套子分组）与居中大标题并存，方便辨认颜色和完整层级，代价是每个显示大标题的分组都会同时出现左上角小标签与中央大标题两个同名标题；关闭后只保留居中标题，左上角原生标签隐藏。所有居中大标题始终单行显示、不换行；标题太长或分组范围太小会自动缩小字号来放进分组内。只改变显示，不改动任何分组、卡片或连线数据。
+- **领域模式（缩远看分组结构，放大看内容）**：开启后（默认开启），缩小画布到设定阈值以内时，按 Obsidian 原生「创建分组」的标题阅读结构：所有有标题的分组——无论最外层还是任意嵌套内层——都在同一时刻以大字居中显示在各自范围的中央，同时暂时隐藏最外层分组内的卡片内容、所有连线（含线身与箭头）及连线标签，不再出现悬空的连线注释；未命名分组不产生标题，普通文件／文本节点自身也不会成为领域标题。一个阈值统一控制全部层级：只要缩放不超过它，外层和内层大标题同时出现；放大超过它，全部一起收起并立即完全恢复原生画布，连线和标签也随之恢复，没有单独的内层阈值或分段切换。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 领域模式** 中调节开关、“缩到多小开始显示大标题”（%）、是否同时显示原生左上角分组标题与“居中大标题最大有多大（像素）”。「同时显示原生分组左上角标题」默认开启：原生彩色小标签（包括外层与各层嵌套子分组）与居中大标题并存，方便辨认颜色和完整层级，代价是每个显示大标题的分组都会同时出现左上角小标签与中央大标题两个同名标题；关闭后只保留居中标题，左上角原生标签隐藏。所有居中大标题始终单行显示、不换行；标题太长或分组范围太小会自动缩小字号来放进分组内。只改变显示，不改动任何分组、卡片或连线数据。
 - **白板内精确搜索**：在白板中按 `Ctrl+F` / `Cmd+F` 打开，默认按字面量匹配并统计数量，支持区分大小写、全词和正则表达式；可搜索卡片文字、Markdown 正文、连线标签、分组标签与链接，并在小地图和画布上标记命中位置。
 - **高清 PNG 导出**：将所选内容以最高 2 倍倍率导出为 PNG，超大选区会自动降低倍率；可指定仓库内保存文件夹及带日期、时间、白板名称占位符的文件名，不覆盖旧文件。
 - **自定义对齐快捷键**：可自行设置按键序列，快速执行对齐、排列、分布和拉伸。
@@ -29,6 +29,10 @@
 ## 更新日志
 
 这里按本地发布日期记录每个日期新增的功能。
+
+### 2026-12-24 · v0.11.1
+
+- **领域模式修复**：缩到阈值以内时，连线、箭头与连线注释（标签）现在会和普通卡片内容一起隐藏，只留下分组结构区域与居中大标题，不再出现没有卡片对应的悬空注释；放大超过阈值或退出领域模式后，连线与标签立即按原生方式完整恢复。只改变显示，不改动白板数据。
 
 ### 2026-12-24 · v0.11.0
 
@@ -104,7 +108,7 @@ The plugin works locally inside Obsidian. Its settings page supports English and
 
 ### Domain mode
 
-- Zoomed-out group structure, zoomed-in content. Domain mode works on the titles of native Obsidian groups (the ones created with **Create group**), not on file or text cards. When the canvas zoom is at or below the configured threshold, every labeled group is represented by a large title centered in its own group range; card contents inside the outermost groups are temporarily hidden, leaving the structural regions and their titles. Unnamed groups produce no title, and file or text cards never become domain titles themselves.
+- Zoomed-out group structure, zoomed-in content. Domain mode works on the titles of native Obsidian groups (the ones created with **Create group**), not on file or text cards. When the canvas zoom is at or below the configured threshold, every labeled group is represented by a large title centered in its own group range; card contents inside the outermost groups, along with all connections (lines and arrowheads) and edge labels, are temporarily hidden, leaving the structural regions and their titles. Zoom back past the threshold to restore the cards, connections, and labels together. Unnamed groups produce no title, and file or text cards never become domain titles themselves.
 - One threshold governs every nesting level. At or below the configured zoom, the outermost and all nested inner group titles are displayed at the same time; zoom past it and every centered title disappears together as the fully native canvas returns. There is no separate inner threshold and no staged hand-off from outer titles to inner titles.
 - Titles counteract canvas zoom so they stay legible while zoomed out, and never exceed the configured on-screen maximum font size. Every centered title always stays on a single line and never wraps; long titles or small ranges automatically shrink to fit inside the group.
 - **Also show native top-left group titles** is enabled by default: native colored top-left labels, including the outermost group and nested child groups at every depth, coexist with the centered titles. This makes group colors and the full hierarchy easy to read at a glance; the trade-off is that every labeled group showing a large centered title appears twice, once in its native top-left pill and once at the center. Turn this option off to keep only the centered titles and hide all native top-left labels while Domain mode is active.
