@@ -1,9 +1,9 @@
 {
   "name": "tommyuan-canvas-enhancer",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "license": "MIT",
-  "description": "Enhance Obsidian Canvas with node shapes and borders, animated edges, linked-edge highlights, tidy layout, a collapsible minimap, precise in-canvas search, and quick grouping.",
+  "description": "Enhance canvas boards with node shapes and borders, animated edges, linked-edge highlights, tidy layout, a collapsible minimap, precise in-canvas search, and quick grouping.",
   "author": "Tommyuan404",
   "homepage": "https://github.com/Tommyuan404/tommyuan-canvas-enhancer#readme",
   "repository": {
