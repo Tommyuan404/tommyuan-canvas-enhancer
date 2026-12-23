@@ -2,6 +2,7 @@
   "name": "tommyuan-canvas-enhancer",
   "version": "0.8.0",
   "private": true,
+  "license": "MIT",
   "description": "Enhance Obsidian Canvas with node styles, edge styles, layout tools, a minimap, in-canvas search, and quick grouping.",
   "main": "main.js",
   "scripts": {
