@@ -1,10 +1,9 @@
 {
   "id": "tommyuan-canvas-enhancer",
-  "name": "tommyuan-canvas-enhancer",
+  "name": "Tommyuan Canvas Enhancer",
   "version": "0.8.0",
   "minAppVersion": "1.5.0",
-  "description": "增强 Obsidian 原生白板：节点形状/边框/粗细样式、边线样式与流动动画、关联边高亮、网格排列、翻转边方向、选择相连节点、可折叠小地图、白板内精确搜索、Ctrl+G 快速分组。",
+  "description": "Enhance Obsidian Canvas with node shapes and borders, animated edges, linked-edge highlights, tidy layout, a collapsible minimap, precise in-canvas search, and quick grouping.",
   "author": "Tommyuan",
-  "authorUrl": "",
   "isDesktopOnly": false
 }

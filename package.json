@@ -3,7 +3,7 @@
   "version": "0.8.0",
   "private": true,
   "license": "MIT",
-  "description": "Enhance Obsidian Canvas with node styles, edge styles, layout tools, a minimap, in-canvas search, and quick grouping.",
+  "description": "Enhance Obsidian Canvas with node shapes and borders, animated edges, linked-edge highlights, tidy layout, a collapsible minimap, precise in-canvas search, and quick grouping.",
   "main": "main.js",
   "scripts": {
     "build": "node esbuild.config.mjs",
