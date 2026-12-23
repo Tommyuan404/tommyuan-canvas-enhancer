@@ -4,8 +4,11 @@ import type CanvasEnhancerPlugin from '../main';
 import {
   CanvasBounds,
   CanvasEdgeLike,
+  CanvasInteractionLayer,
   CanvasLike,
+  CanvasMenuLike,
   CanvasNodeLike,
+  CanvasViewLike,
   isEdge,
   isGroupNode,
   isNode,
@@ -19,7 +22,6 @@ import {
   clearEdgeStyleAttrs,
   clearNodeEnhancerStyle,
   clearNodeStyleAttrs,
-  hasStyle,
   setEdgeStyle,
   setNodeStyle,
 } from './style';
@@ -36,7 +38,14 @@ import {
   needsNativeZoomBypass,
 } from './zoom';
 
-type AnyFn = (...args: any[]) => any;
+type AnyFn = (...args: unknown[]) => unknown;
+
+interface PatchableProto {
+  [key: string]: unknown;
+  render?: AnyFn;
+  moveAndResize?: AnyFn;
+  onResizePointerdown?: AnyFn;
+}
 
 export interface CanvasState {
   canvas: CanvasLike;
@@ -59,7 +68,7 @@ export interface CanvasState {
 }
 
 interface PatchedMethod {
-  proto: any;
+  proto: PatchableProto;
   name: string;
   orig: AnyFn;
 }
@@ -104,10 +113,10 @@ export class CanvasManager {
     const leaves = this.plugin.app.workspace.getLeavesOfType('canvas');
     const live = new Set<CanvasLike>();
     for (const leaf of leaves) {
-      const view: any = leaf.view;
+      const view = leaf.view as unknown as CanvasViewLike;
       if (view?.canvas) {
-        live.add(view.canvas as CanvasLike);
-        this.attachCanvas(view.canvas as CanvasLike);
+        live.add(view.canvas);
+        this.attachCanvas(view.canvas);
       }
     }
     // 清理已经关闭的白板视图
@@ -125,8 +134,8 @@ export class CanvasManager {
       search: null,
       selNodeIds: new Set(),
       selEdgeIds: new Set(),
-      origUpdateSelection: canvas.updateSelection,
-      origRequestFrame: canvas.requestFrame,
+      origUpdateSelection: canvas.updateSelection.bind(canvas) as unknown as AnyFn,
+      origRequestFrame: canvas.requestFrame.bind(canvas) as unknown as AnyFn,
       origAddEdge: null,
       origZoomBy: null,
       origZoomToBbox: null,
@@ -141,17 +150,16 @@ export class CanvasManager {
     this.states.set(canvas, state);
     this.attached.add(canvas);
 
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- Native callbacks need their dynamic this while also calling the manager.
     const manager = this;
 
     // 清理可能残留的旧版注入 DOM（例如重载插件时留下的旧菜单按钮/面板）
     try {
-      const menuEl = (canvas as any).menu?.menuEl as HTMLElement | undefined;
+      const menuEl = canvas.menu?.menuEl;
       menuEl
         ?.querySelectorAll(':scope > .ce-menu-group, :scope > .ce-panel')
         .forEach((el) => el.remove());
-      const layerEl = (canvas as any).nodeInteractionLayer?.interactionEl as
-        | HTMLElement
-        | undefined;
+      const layerEl = canvas.nodeInteractionLayer?.interactionEl;
       layerEl
         ?.querySelectorAll(':scope > svg.ce-shape-resize-overlay')
         .forEach((el) => el.remove());
@@ -161,7 +169,7 @@ export class CanvasManager {
 
     // 每次选择变化都刷新装饰
     const originalUpdate = state.origUpdateSelection;
-    canvas.updateSelection = function (this: CanvasLike, cb: () => void, ...rest: any[]) {
+    canvas.updateSelection = function (this: CanvasLike, cb: () => void, ...rest: unknown[]) {
       const result = originalUpdate.call(this, cb, ...rest);
       try {
         manager.refreshCanvas(canvas);
@@ -206,9 +214,9 @@ export class CanvasManager {
     };
 
     // 从有颜色的节点拖出新连线时，继承源节点颜色
-    const originalAddEdge = canvas.addEdge;
+    const originalAddEdge = canvas.addEdge?.bind(canvas);
     if (typeof originalAddEdge === 'function') {
-      state.origAddEdge = originalAddEdge;
+      state.origAddEdge = originalAddEdge as unknown as AnyFn;
       canvas.addEdge = function (this: CanvasLike, edge: CanvasEdgeLike) {
         try {
           manager.maybeInheritEdgeColor(canvas, edge);
@@ -222,9 +230,9 @@ export class CanvasManager {
     this.patchExtendedZoom(canvas, state);
 
     // 滚轮缩放：在视图容器捕获阶段监听，早于画布自身的 wheel 处理
-    const wheelTarget: any =
+    const wheelTarget: HTMLElement | null =
       (canvas.view && canvas.view.containerEl) || canvas.wrapperEl?.parentElement || null;
-    if (wheelTarget && typeof wheelTarget.addEventListener === 'function') {
+    if (wheelTarget) {
       const wheelHandler = (ev: Event) => {
         try {
           this.handleWheel(canvas, ev as WheelEvent);
@@ -264,13 +272,13 @@ export class CanvasManager {
     }, 0);
   }
 
-  private findBaseNodeProto(node: CanvasNodeLike): any {
-    let proto: any = Object.getPrototypeOf(node);
+  private findBaseNodeProto(node: CanvasNodeLike): PatchableProto | null {
+    let proto = Object.getPrototypeOf(node) as PatchableProto | null;
     while (proto) {
       const hasMoveTo = Object.prototype.hasOwnProperty.call(proto, 'moveTo');
       const hasRender = Object.prototype.hasOwnProperty.call(proto, 'render');
       if (hasMoveTo && hasRender) return proto;
-      proto = Object.getPrototypeOf(proto);
+      proto = Object.getPrototypeOf(proto) as PatchableProto | null;
     }
     return null;
   }
@@ -279,7 +287,7 @@ export class CanvasManager {
     if (!canvas) return;
     try {
       if (!this.nodeProtoReady && canvas.nodes && canvas.nodes.size > 0) {
-        const node = canvas.nodes.values().next().value as CanvasNodeLike | undefined;
+        const node = canvas.nodes.values().next().value;
         const baseProto = node ? this.findBaseNodeProto(node) : null;
         if (baseProto) {
           if (!this.patched.has(baseProto)) this.patchNodeProto(baseProto);
@@ -287,8 +295,8 @@ export class CanvasManager {
         }
       }
       if (!this.edgeProtoReady && canvas.edges && canvas.edges.size > 0) {
-        const edge = canvas.edges.values().next().value as CanvasEdgeLike | undefined;
-        const proto = edge ? Object.getPrototypeOf(edge) : null;
+        const edge = canvas.edges.values().next().value;
+        const proto = edge ? (Object.getPrototypeOf(edge) as PatchableProto | null) : null;
         if (proto && typeof proto.render === 'function') {
           if (!this.patched.has(proto)) this.patchEdgeProto(proto);
           this.edgeProtoReady = true;
@@ -299,11 +307,12 @@ export class CanvasManager {
     }
   }
 
-  private patchNodeProto(proto: any): void {
+  private patchNodeProto(proto: PatchableProto): void {
     const orig = proto.render as AnyFn;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- Native callbacks need their dynamic this while also calling the manager.
     const manager = this;
     this.patched.add(proto);
-    proto.render = function (this: CanvasNodeLike, ...args: any[]) {
+    proto.render = function (this: CanvasNodeLike, ...args: unknown[]) {
       const result = orig.apply(this, args);
       try {
         manager.applyNode(this);
@@ -316,8 +325,12 @@ export class CanvasManager {
 
     // 正圆形节点：移动/缩放时始终保持正方形外框，确保显示为正圆且连线端点落在圆周上
     if (typeof proto.moveAndResize === 'function') {
-      const origMoveResize = proto.moveAndResize as AnyFn;
-      proto.moveAndResize = function (this: CanvasNodeLike, rect: any, ...args: any[]) {
+      const origMoveResize = proto.moveAndResize;
+      proto.moveAndResize = (function (
+        this: CanvasNodeLike,
+        rect: { x: number; y: number; width: number; height: number },
+        ...args: unknown[]
+      ) {
         let next = rect;
         try {
           if (rect && this.nodeEl?.getAttribute('data-ce-shape') === 'circle') {
@@ -327,14 +340,14 @@ export class CanvasManager {
           manager.reportError(err);
         }
         return origMoveResize.call(this, next, ...args);
-      };
+      }) as unknown as AnyFn;
       this.patchedMethods.push({ proto, name: 'moveAndResize', orig: origMoveResize });
     }
 
     // 记录圆形节点开始缩放时的原始尺寸，用于稳定判断缩放主导方向
     if (typeof proto.onResizePointerdown === 'function') {
-      const origResizeDown = proto.onResizePointerdown as AnyFn;
-      proto.onResizePointerdown = function (this: CanvasNodeLike, ...args: any[]) {
+      const origResizeDown = proto.onResizePointerdown;
+      proto.onResizePointerdown = function (this: CanvasNodeLike, ...args: unknown[]) {
         try {
           const key = typeof args[1] === 'string' ? args[1] : '';
           if (this.nodeEl?.getAttribute('data-ce-shape') === 'circle' && key) {
@@ -350,7 +363,7 @@ export class CanvasManager {
             const clear = () => {
               session.active = false;
             };
-            const win = (this.nodeEl as any)?.win || window;
+            const win = this.nodeEl?.win || window;
             try {
               win.addEventListener('pointerup', clear, { once: true, capture: true });
               win.addEventListener('pointercancel', clear, { once: true, capture: true });
@@ -419,11 +432,12 @@ export class CanvasManager {
     };
   }
 
-  private patchEdgeProto(proto: any): void {
+  private patchEdgeProto(proto: PatchableProto): void {
     const orig = proto.render as AnyFn;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- Native callbacks need their dynamic this while also calling the manager.
     const manager = this;
     this.patched.add(proto);
-    proto.render = function (this: CanvasEdgeLike, ...args: any[]) {
+    proto.render = function (this: CanvasEdgeLike, ...args: unknown[]) {
       const result = orig.apply(this, args);
       try {
         manager.applyEdge(this);
@@ -436,14 +450,15 @@ export class CanvasManager {
   }
 
   private patchInteractionLayer(canvas: CanvasLike): void {
-    const layer: any = (canvas as any).nodeInteractionLayer;
+    const layer = canvas.nodeInteractionLayer;
     if (!layer) return;
-    const proto = Object.getPrototypeOf(layer);
+    const proto = Object.getPrototypeOf(layer) as PatchableProto | null;
     if (!proto || typeof proto.render !== 'function' || this.patched.has(proto)) return;
-    const orig = proto.render as AnyFn;
+    const orig = proto.render;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- Native callbacks need their dynamic this while also calling the manager.
     const manager = this;
     this.patched.add(proto);
-    proto.render = function (this: any, ...args: any[]) {
+    proto.render = function (this: CanvasInteractionLayer, ...args: unknown[]) {
       const result = orig.apply(this, args);
       try {
         manager.decorateShapeResizeOverlay(this);
@@ -469,7 +484,7 @@ export class CanvasManager {
   }
 
   private getResizeKeyFromEvent(
-    layer: any,
+    layer: CanvasInteractionLayer,
     ev: PointerEvent,
   ): { key: string; cursor: string } | null {
     const el: HTMLElement | undefined = layer?.interactionEl;
@@ -504,29 +519,29 @@ export class CanvasManager {
    * 为圆形 / 菱形 / 六边形节点在图形可见轮廓上增加缩放手柄命中区域：
    * 悬停/拖动色彩边缘线即可像原生矩形节点一样缩放，而不是只能点包围盒。
    */
-  private decorateShapeResizeOverlay(layer: any): void {
-    const el: HTMLElement | undefined = layer?.interactionEl;
+  private decorateShapeResizeOverlay(layer: CanvasInteractionLayer): void {
+    const el = layer?.interactionEl;
     if (!el) return;
-    const target: CanvasNodeLike | undefined = layer.target;
+    const target = layer.target;
     const shape = target?.nodeEl?.getAttribute('data-ce-shape');
     const supported =
       !!target &&
       target.nodeEl &&
       (shape === 'circle' || shape === 'diamond' || shape === 'hexagon') &&
       !target.canvas?.readonly;
-    let svg = el.querySelector(':scope > svg.ce-shape-resize-overlay') as SVGSVGElement | null;
+    let svg = el.querySelector<SVGSVGElement>(':scope > svg.ce-shape-resize-overlay');
     if (!supported) {
       svg?.remove();
       return;
     }
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- Native callbacks need their dynamic this while also calling the manager.
     const manager = this;
     if (!svg) {
-      const svgNS = 'http://www.w3.org/2000/svg';
-      svg = document.createElementNS(svgNS, 'svg') as SVGSVGElement;
+      svg = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.classList.add('ce-shape-resize-overlay');
       svg.setAttribute('preserveAspectRatio', 'none');
       svg.setAttribute('aria-hidden', 'true');
-      const path = document.createElementNS(svgNS, 'path') as SVGPathElement;
+      const path = activeDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
       path.classList.add('ce-shape-resize-hit');
       svg.appendChild(path);
       // 放在最前面，保证原生连接圆点 / 包围盒缩放手柄（后面的兄弟节点）仍然优先接收事件
@@ -539,24 +554,22 @@ export class CanvasManager {
       path.addEventListener('pointermove', updateCursor);
       path.addEventListener('pointerenter', updateCursor);
       path.addEventListener('pointerdown', (ev) => {
-        const node = layer.target as CanvasNodeLike | undefined;
+        const node = layer.target;
         if (!node) return;
         const info = manager.getResizeKeyFromEvent(layer, ev);
         if (!info) return;
         manager.startShapeResize(layer, node, ev, info.key);
       });
       path.addEventListener('click', (ev) => {
-        const node = layer.target as CanvasNodeLike | undefined;
+        const node = layer.target;
         if (!node) return;
         ev.stopPropagation();
-        if (typeof (node as any).onClick === 'function') {
-          (node as any).onClick(ev);
-        }
+        node.onClick?.(ev);
       });
     }
     const w = Math.max(1, target.width);
     const h = Math.max(1, target.height);
-    const d = this.shapeResizePath(shape as string, w, h);
+    const d = this.shapeResizePath(shape, w, h);
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
     const path = svg.querySelector('path');
     if (path) path.setAttribute('d', d);
@@ -567,12 +580,12 @@ export class CanvasManager {
    * 避免原生句柄按指针绝对坐标计算导致一按下就跳变。
    */
   private startShapeResize(
-    layer: any,
+    layer: CanvasInteractionLayer,
     node: CanvasNodeLike,
     ev: PointerEvent,
     key: string,
   ): void {
-    const canvas = (node.canvas || layer?.canvas) as CanvasLike;
+    const canvas = (node.canvas || layer?.canvas);
     if (!canvas || typeof canvas.posFromEvt !== 'function') return;
     const startPointer = canvas.posFromEvt(ev);
     if (!startPointer) return;
@@ -589,19 +602,19 @@ export class CanvasManager {
     this.circleResizeSessions.set(node, session);
 
     try {
-      (canvas as any).selectOnly?.(node);
+      canvas.selectOnly?.(node);
     } catch {
       /* ignore */
     }
-    const win = ((node.nodeEl as any)?.win || window) as Window;
+    const win = node.nodeEl?.win || window;
     node.nodeEl?.classList.add('is-dragging');
 
     const minDim = Math.max(
       1,
-      Number((canvas as any).config?.minContainerDimension) || 20,
+      Number(canvas.config?.minContainerDimension) || 20,
     );
-    const snapOn = !!(canvas as any).options?.snapToGrid;
-    const spacingRaw = (canvas as any).gridSpacing;
+    const snapOn = !!canvas.options?.snapToGrid;
+    const spacingRaw = canvas.gridSpacing;
     const spacing = typeof spacingRaw === 'number' && spacingRaw > 0 ? spacingRaw : 20;
     let moved = false;
 
@@ -689,14 +702,15 @@ export class CanvasManager {
   }
 
   private patchMenu(canvas: CanvasLike): void {
-    const menu: any = canvas.menu;
+    const menu: CanvasMenuLike | undefined = canvas.menu;
     if (!menu) return;
-    const proto = Object.getPrototypeOf(menu);
+    const proto = Object.getPrototypeOf(menu) as PatchableProto | null;
     if (!proto || typeof proto.render !== 'function' || this.patched.has(proto)) return;
-    const orig = proto.render as AnyFn;
+    const orig = proto.render;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- Native callbacks need their dynamic this while also calling the manager.
     const manager = this;
     this.patched.add(proto);
-    proto.render = function (this: any, rendered?: boolean) {
+    proto.render = (function (this: CanvasMenuLike, rendered?: boolean) {
       const result = orig.call(this, rendered);
       try {
         manager.plugin.ui?.onMenuRender(this, rendered);
@@ -704,7 +718,7 @@ export class CanvasManager {
         manager.reportError(err);
       }
       return result;
-    };
+    }) as unknown as AnyFn;
     this.patchedMethods.push({ proto, name: 'render', orig });
   }
 
@@ -781,13 +795,11 @@ export class CanvasManager {
     }
     // 移除插件注入到原生弹出菜单中的按钮和面板，避免禁用/重载后残留旧行为
     try {
-      const menuEl = (canvas as any).menu?.menuEl as HTMLElement | undefined;
+      const menuEl = canvas.menu?.menuEl;
       menuEl
         ?.querySelectorAll(':scope > .ce-menu-group, :scope > .ce-panel')
         .forEach((el) => el.remove());
-      const layerEl = (canvas as any).nodeInteractionLayer?.interactionEl as
-        | HTMLElement
-        | undefined;
+      const layerEl = canvas.nodeInteractionLayer?.interactionEl;
       layerEl
         ?.querySelectorAll(':scope > svg.ce-shape-resize-overlay')
         .forEach((el) => el.remove());
@@ -869,11 +881,12 @@ export class CanvasManager {
   }
 
   private patchExtendedZoom(canvas: CanvasLike, state: CanvasState): void {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- Native callbacks need their dynamic this while also calling the manager.
     const manager = this;
 
-    const origZoomBy = canvas.zoomBy;
+    const origZoomBy = canvas.zoomBy?.bind(canvas);
     if (typeof origZoomBy === 'function') {
-      state.origZoomBy = origZoomBy;
+      state.origZoomBy = origZoomBy as unknown as AnyFn;
       canvas.zoomBy = function (this: CanvasLike, delta: number, center?: { x: number; y: number }) {
         let applied = delta;
         try {
@@ -894,9 +907,9 @@ export class CanvasManager {
       };
     }
 
-    const origZoomToBbox = canvas.zoomToBbox;
+    const origZoomToBbox = canvas.zoomToBbox?.bind(canvas);
     if (typeof origZoomToBbox === 'function') {
-      state.origZoomToBbox = origZoomToBbox;
+      state.origZoomToBbox = origZoomToBbox as unknown as AnyFn;
       canvas.zoomToBbox = function (this: CanvasLike, bbox: CanvasBounds): void {
         let extendedTarget: number | null = null;
         if (manager.plugin.settings.enableExtendedZoomOut) {
@@ -1006,8 +1019,8 @@ export class CanvasManager {
 
   private isEditableEventTarget(target: EventTarget | null): boolean {
     const el = target as Element | null;
-    const doc = el?.ownerDocument || document;
-    const active = (doc.activeElement || null) as Element | null;
+    const doc = el?.ownerDocument || activeDocument;
+    const active = (doc.activeElement || null);
     const check = (node: Element | null): boolean => {
       if (!node || typeof node.closest !== 'function') return false;
       return !!node.closest(
@@ -1142,8 +1155,8 @@ export class CanvasManager {
     if (toNode && canvas.nodes.get(toNode.id) === toNode) return;
     if (edge.color) return;
     try {
-      if (typeof (edge as any).setColor === 'function') {
-        (edge as any).setColor(fromNode.color);
+      if (typeof edge.setColor === 'function') {
+        edge.setColor(fromNode.color);
       } else {
         edge.color = fromNode.color;
       }
@@ -1431,9 +1444,11 @@ export class CanvasManager {
   }
 
   getActiveCanvas(): CanvasLike | null {
-    const view: any = this.plugin.app.workspace.activeLeaf?.view;
+    const view = this.plugin.app.workspace.getMostRecentLeaf()?.view as unknown as
+      | CanvasViewLike
+      | undefined;
     if (view && typeof view.getViewType === 'function' && view.getViewType() === 'canvas' && view.canvas) {
-      return view.canvas as CanvasLike;
+      return view.canvas;
     }
     return null;
   }

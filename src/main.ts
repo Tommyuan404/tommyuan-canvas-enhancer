@@ -60,7 +60,7 @@ export default class CanvasEnhancerPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    const loaded = ((await this.loadData()) || {}) as Record<string, any>;
+    const loaded = ((await this.loadData()) || {}) as Record<string, unknown>;
     // v0.4.0 移除了聚焦模式：清理旧版 data.json 中遗留的两个设置字段。
     let removedLegacyFocusSettings = false;
     for (const key of ['enableFocusMode', 'focusOpacity']) {
@@ -86,7 +86,7 @@ export default class CanvasEnhancerPlugin extends Plugin {
     for (const action of ALIGN_ACTIONS) {
       shortcuts[action.id] = normalizeShortcutSequence(shortcuts[action.id] || '');
     }
-    this.settings.alignShortcuts = shortcuts as CanvasEnhancerSettings['alignShortcuts'];
+    this.settings.alignShortcuts = shortcuts;
     if (removedLegacyFocusSettings || migrated.changed) await this.saveData(this.settings);
   }
 

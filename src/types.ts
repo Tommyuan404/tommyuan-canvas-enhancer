@@ -1,4 +1,4 @@
-import type { Scope } from 'obsidian';
+import type { Scope, TFile } from 'obsidian';
 
 export type NodeShape =
   | 'default'
@@ -95,6 +95,15 @@ export interface CanvasEnhancerSettings {
 /* Obsidian 白板运行时内部类型（未公开 API，仅描述我们用到的部分）        */
 /* ------------------------------------------------------------------ */
 
+export type CanvasRecord = Record<string, unknown>;
+
+export interface CanvasInteractionLayer {
+  interactionEl?: HTMLElement;
+  render?: (...args: unknown[]) => unknown;
+  target?: CanvasNodeLike;
+  canvas?: CanvasLike;
+}
+
 export interface CanvasNodeLike {
   id: string;
   x: number;
@@ -102,7 +111,7 @@ export interface CanvasNodeLike {
   width: number;
   height: number;
   color?: string;
-  unknownData: Record<string, any>;
+  unknownData: CanvasRecord;
   nodeEl: HTMLElement;
   containerEl: HTMLElement;
   contentEl: HTMLElement;
@@ -111,10 +120,10 @@ export interface CanvasNodeLike {
   label?: string;
   url?: string;
   filePath?: string;
-  file?: { path: string; name: string; basename: string; extension: string } | null;
+  file?: TFile | null;
   canvas: CanvasLike;
-  getData(): any;
-  setData(data: any): void;
+  getData(): CanvasRecord;
+  setData(data: CanvasRecord): void;
   moveTo(pos: { x: number; y: number }): void;
   moveAndResize?(rect: { x: number; y: number; width: number; height: number }): void;
   render(): void;
@@ -122,6 +131,8 @@ export interface CanvasNodeLike {
   deselect(): void;
   startEditing?(): void;
   getBBox?(): CanvasBounds;
+  onClick?(ev: MouseEvent): void;
+  setColor?(color: string): void;
 }
 
 export interface CanvasEdgeLike {
@@ -130,19 +141,20 @@ export interface CanvasEdgeLike {
   to: { node: CanvasNodeLike; side: string; end: string };
   color?: string;
   label?: string;
-  unknownData: Record<string, any>;
+  unknownData: CanvasRecord;
   lineGroupEl?: SVGElement | null;
   lineEndGroupEl?: SVGElement | null;
   labelElement?: { wrapperEl?: HTMLElement | null } | null;
   path?: { interaction?: SVGPathElement | null; display?: SVGPathElement | null } | null;
   canvas: CanvasLike;
-  getData(): any;
-  setData(data: any): void;
+  getData(): CanvasRecord;
+  setData(data: CanvasRecord): void;
   render(): void;
   updatePath(): void;
   select(): void;
   deselect(): void;
   getBBox?(): CanvasBounds;
+  setColor?(color: string): void;
 }
 
 export type CanvasElement = CanvasNodeLike | CanvasEdgeLike;
@@ -161,6 +173,7 @@ export interface CanvasViewLike {
   file?: { path?: string; name?: string; basename?: string } | null;
   /** 视图级快捷键作用域：优先于窗口根作用域中的全局命令快捷键 */
   scope?: Scope;
+  getViewType?(): string;
 }
 
 export interface CanvasMenuLike {
@@ -180,8 +193,8 @@ export interface CanvasLike {
   menu: CanvasMenuLike;
   readonly: boolean;
   view: CanvasViewLike;
-  updateSelection(cb: () => void, ...rest: any[]): any;
-  requestFrame(t?: number): any;
+  updateSelection(cb: () => void, ...rest: unknown[]): unknown;
+  requestFrame(t?: number): unknown;
   /** 相机当前缩放（log2）及线性缩放倍率 */
   zoom?: number;
   scale?: number;
@@ -221,19 +234,31 @@ export interface CanvasLike {
     save?: boolean;
     focus?: boolean;
   }): CanvasNodeLike;
-  getContainingNodes?(bbox: any): CanvasNodeLike[];
+  getContainingNodes?(bbox: CanvasBounds): CanvasNodeLike[];
   gridSpacing?: number;
   pauseAnimation?: number;
   isHoldingSpace?: boolean;
   isDragging?: boolean;
+  nodeInteractionLayer?: CanvasInteractionLayer | null;
+  selectOnly?(el: CanvasNodeLike): void;
+  config?: { minContainerDimension?: number };
+  options?: { snapToGrid?: boolean };
 }
 
-export function isEdge(el: any): el is CanvasEdgeLike {
-  return !!(el && el.from && el.from.node && el.to && el.to.node);
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
 }
 
-export function isNode(el: any): el is CanvasNodeLike {
-  return !!(el && !isEdge(el) && el.nodeEl && typeof el.moveTo === 'function');
+function hasNodeEnd(value: unknown): boolean {
+  return isRecord(value) && isRecord(value.node);
+}
+
+export function isEdge(el: unknown): el is CanvasEdgeLike {
+  return isRecord(el) && hasNodeEnd(el.from) && hasNodeEnd(el.to);
+}
+
+export function isNode(el: unknown): el is CanvasNodeLike {
+  return isRecord(el) && !isEdge(el) && !!el.nodeEl && typeof el.moveTo === 'function';
 }
 
 export function isGroupNode(node: CanvasNodeLike): boolean {

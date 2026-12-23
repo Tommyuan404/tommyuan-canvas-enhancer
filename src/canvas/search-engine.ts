@@ -387,11 +387,10 @@ export interface NormalizedDomText {
 }
 
 function isHidden(el: Element): boolean {
-  const anyEl = el as any;
-  if (typeof anyEl.checkVisibility === 'function') {
+  if (typeof el.checkVisibility === 'function') {
     try {
       if (
-        !anyEl.checkVisibility({
+        !el.checkVisibility({
           checkVisibilityCSS: true,
           checkOpacity: false,
           visibilityProperty: true,

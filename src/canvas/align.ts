@@ -263,7 +263,7 @@ export function executeAlignAction(canvas: CanvasLike, action: AlignActionId): A
       if (nodes.length <= 1) break;
       const rows = groupRows(nodes);
       const flat = rows.flat();
-      const spacingRaw = (canvas as any).gridSpacing;
+    const spacingRaw = canvas.gridSpacing;
       const spacing =
         typeof spacingRaw === 'number' && spacingRaw > 0 ? spacingRaw : 20;
       if (action === 'arrangeHorizontal') {

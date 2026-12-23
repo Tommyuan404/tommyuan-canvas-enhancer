@@ -159,7 +159,7 @@ export class CanvasMinimap {
 
   private loadOpenState(): boolean {
     try {
-      const stored = this.plugin.app.loadLocalStorage(OPEN_KEY);
+      const stored = this.plugin.app.loadLocalStorage(OPEN_KEY) as string | null;
       if (stored === 'closed') return false;
     } catch {
       /* 本地存储不可用时使用默认展开 */
@@ -310,7 +310,7 @@ export class CanvasMinimap {
     this.drawTimer = this.win.setTimeout(() => {
       this.drawTimer = 0;
       if (!this.destroyed && this.isVisible()) this.draw();
-    }, wait) as unknown as number;
+    }, wait);
   }
 
   /**
@@ -321,7 +321,7 @@ export class CanvasMinimap {
     const win = this.win;
     const style = win.getComputedStyle(this.el);
     const raw = (name: string): string => style.getPropertyValue(name).trim();
-    const cssApi = (win as any).CSS ?? CSS;
+    const cssApi = (win as unknown as { CSS?: typeof CSS }).CSS ?? CSS;
     const supportsColor = (css: string): boolean => {
       try {
         if (!css) return false;
@@ -388,7 +388,7 @@ export class CanvasMinimap {
         box: { x, y, width, height },
         color: this.nodeColor(node, palette),
         group,
-        selected: selection.has(node as any),
+        selected: selection.has(node),
       });
     }
     // 分组先画，组内卡片覆盖其上，与白板里的视觉层次一致。

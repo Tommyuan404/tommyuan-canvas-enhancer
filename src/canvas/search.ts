@@ -9,7 +9,7 @@
  *
  * 所有内容都直接读取当前白板的实时状态；搜索、高亮和相机移动都不会写入 .canvas。
  */
-import { EventRef, Menu, setIcon } from 'obsidian';
+import { EventRef, Menu, setIcon, TFile } from 'obsidian';
 import type CanvasEnhancerPlugin from '../main';
 import {
   CanvasEdgeLike,
@@ -45,6 +45,20 @@ const HIGHLIGHT_ALL = 'ce-search-matches';
 const HIGHLIGHT_CURRENT = 'ce-search-current';
 const NOTE_DOM_EXCLUDES =
   '.inline-title, .metadata-container, .frontmatter, .mod-header, .mod-footer';
+
+interface HighlightLike {
+  add(range: AbstractRange): void;
+}
+
+interface HighlightRegistryLike {
+  set(name: string, highlight: HighlightLike): void;
+  delete(name: string): void;
+}
+
+interface HighlightsWindow {
+  CSS?: { highlights?: HighlightRegistryLike };
+  Highlight?: new () => HighlightLike;
+}
 
 type ScopeSetting =
   | 'searchNoteContent'
@@ -265,7 +279,7 @@ export class CanvasSearchPanel {
   }
 
   private buildToggleButton(contentEl: HTMLElement): void {
-    const parent = (this.canvas.canvasControlsEl as HTMLElement | undefined) ?? contentEl;
+    const parent = (this.canvas.canvasControlsEl) ?? contentEl;
     this.toggleGroup = parent.createDiv({ cls: 'canvas-control-group ce-search-control' });
     this.toggleBtn = this.toggleGroup.createDiv({
       cls: 'canvas-control-item ce-search-toggle',
@@ -590,7 +604,7 @@ export class CanvasSearchPanel {
     this.searchTimer = this.win.setTimeout(() => {
       this.searchTimer = 0;
       void this.runSearch(preserveActive);
-    }, delay) as unknown as number;
+    }, delay);
   }
 
   private async runSearch(preserveActive: boolean): Promise<void> {
@@ -681,14 +695,13 @@ export class CanvasSearchPanel {
   private computeSignature(): string {
     const parts: string[] = [];
     for (const node of this.canvas.nodes?.values() ?? []) {
-      const anyNode = node as any;
       parts.push(
         node.id,
         typeof node.text === 'string' ? node.text : '',
         typeof node.label === 'string' ? node.label : '',
         typeof node.url === 'string' ? node.url : '',
         typeof node.filePath === 'string' ? node.filePath : '',
-        typeof anyNode.file?.path === 'string' ? anyNode.file.path : '',
+        typeof node.file?.path === 'string' ? node.file.path : '',
       );
     }
     for (const edge of this.canvas.edges?.values() ?? []) {
@@ -721,7 +734,7 @@ export class CanvasSearchPanel {
         this.refreshHighlights();
         this.checkForDataChanges();
       }
-    }, HIGHLIGHT_REFRESH_MS) as unknown as number;
+    }, HIGHLIGHT_REFRESH_MS);
   }
 
   private async collectDocuments(): Promise<SearchDocument[]> {
@@ -735,19 +748,24 @@ export class CanvasSearchPanel {
 
     const nodeDocs = await Promise.all(
       nodes.map(async (node): Promise<SearchDocument | null> => {
-        let data: any = {};
+        let data: Record<string, unknown> = {};
         try {
           data = node.getData?.() ?? {};
         } catch {
           data = {};
         }
-        const type = isGroupNode(node) ? 'group' : String(data.type ?? '');
+        const type = isGroupNode(node) ? 'group' : typeof data.type === 'string' ? data.type : '';
         const fields: SearchField[] = [];
         let title = '';
         let typeLabel = '节点';
 
         if (type === 'text') {
-          const text = typeof node.text === 'string' ? node.text : String(data.text ?? '');
+          const text =
+            typeof node.text === 'string'
+              ? node.text
+              : typeof data.text === 'string'
+                ? data.text
+                : '';
           const visibleText = markdownToPlainText(text);
           if (visibleText.trim()) {
             fields.push({ id: 'text', label: '文本节点', text: visibleText, domTarget: 'content' });
@@ -755,7 +773,12 @@ export class CanvasSearchPanel {
           }
           typeLabel = '文本节点';
         } else if (type === 'file') {
-          const path = typeof node.filePath === 'string' ? node.filePath : String(data.file ?? '');
+          const path =
+            typeof node.filePath === 'string'
+              ? node.filePath
+              : typeof data.file === 'string'
+                ? data.file
+                : '';
           const file = node.file ?? null;
           const basename =
             file?.basename ?? (path.split('/').pop() ?? path).replace(/\.[^.]+$/, '');
@@ -767,8 +790,8 @@ export class CanvasSearchPanel {
           const isMarkdown = file?.extension === 'md' || /\.md$/i.test(path);
           if (settings.searchNoteContent && isMarkdown) {
             try {
-              const target: any = file ?? this.plugin.app.vault.getAbstractFileByPath(path);
-              if (target && typeof target.path === 'string' && typeof target.extension === 'string') {
+              const target = file ?? this.plugin.app.vault.getAbstractFileByPath(path);
+              if (target && typeof target.path === 'string' && target instanceof TFile) {
                 const raw = await this.plugin.app.vault.cachedRead(target);
                 this.referencedPaths.add(target.path);
                 const body = markdownToPlainText(stripFrontmatter(raw));
@@ -781,14 +804,24 @@ export class CanvasSearchPanel {
             }
           }
         } else if (type === 'group') {
-          const label = typeof node.label === 'string' ? node.label : String(data.label ?? '');
+          const label =
+            typeof node.label === 'string'
+              ? node.label
+              : typeof data.label === 'string'
+                ? data.label
+                : '';
           if (settings.searchGroupLabels && label) {
             fields.push({ id: 'label', label: '分组标签', text: label, domTarget: 'label' });
             title = shortTitle(label, '分组');
           }
           typeLabel = '分组';
         } else if (type === 'link') {
-          const url = typeof node.url === 'string' ? node.url : String(data.url ?? '');
+          const url =
+            typeof node.url === 'string'
+              ? node.url
+              : typeof data.url === 'string'
+                ? data.url
+                : '';
           let linkTitle = '';
           try {
             linkTitle = (node.labelEl?.innerText ?? '').trim();
@@ -1009,30 +1042,28 @@ export class CanvasSearchPanel {
         ? (range.startContainer as Element)
         : range.startContainer.parentElement;
     while (container && container !== node.nodeEl && node.nodeEl?.contains(container)) {
-      if (container instanceof HTMLElement) {
-        const overflowY = container.scrollHeight > container.clientHeight + 1;
-        const overflowX = container.scrollWidth > container.clientWidth + 1;
-        if (overflowY || overflowX) {
-          const rr = range.getBoundingClientRect();
-          const er = container.getBoundingClientRect();
-          if (rr.width > 0 || rr.height > 0) {
-            if (overflowY && container.clientHeight > 0) {
-              const scaleY = er.height / container.clientHeight || 1;
-              const pad = Math.min(30, er.height * 0.2);
-              if (rr.top < er.top + pad) {
-                container.scrollTop -= (er.top + pad - rr.top) / scaleY;
-              } else if (rr.bottom > er.bottom - pad) {
-                container.scrollTop += (rr.bottom - er.bottom + pad) / scaleY;
-              }
+      const overflowY = container.scrollHeight > container.clientHeight + 1;
+      const overflowX = container.scrollWidth > container.clientWidth + 1;
+      if (overflowY || overflowX) {
+        const rr = range.getBoundingClientRect();
+        const er = container.getBoundingClientRect();
+        if (rr.width > 0 || rr.height > 0) {
+          if (overflowY && container.clientHeight > 0) {
+            const scaleY = er.height / container.clientHeight || 1;
+            const pad = Math.min(30, er.height * 0.2);
+            if (rr.top < er.top + pad) {
+              container.scrollTop -= (er.top + pad - rr.top) / scaleY;
+            } else if (rr.bottom > er.bottom - pad) {
+              container.scrollTop += (rr.bottom - er.bottom + pad) / scaleY;
             }
-            if (overflowX && container.clientWidth > 0) {
-              const scaleX = er.width / container.clientWidth || 1;
-              const pad = Math.min(24, er.width * 0.15);
-              if (rr.left < er.left + pad) {
-                container.scrollLeft -= (er.left + pad - rr.left) / scaleX;
-              } else if (rr.right > er.right - pad) {
-                container.scrollLeft += (rr.right - er.right + pad) / scaleX;
-              }
+          }
+          if (overflowX && container.clientWidth > 0) {
+            const scaleX = er.width / container.clientWidth || 1;
+            const pad = Math.min(24, er.width * 0.15);
+            if (rr.left < er.left + pad) {
+              container.scrollLeft -= (er.left + pad - rr.left) / scaleX;
+            } else if (rr.right > er.right - pad) {
+              container.scrollLeft += (rr.right - er.right + pad) / scaleX;
             }
           }
         }
@@ -1068,8 +1099,9 @@ export class CanvasSearchPanel {
       return;
     }
     this.clearPaint();
-    const css: any = (this.win as any).CSS;
-    const HighlightCtor: any = (this.win as any).Highlight;
+    const highlightWindow = this.win as unknown as HighlightsWindow;
+    const css = highlightWindow.CSS;
+    const HighlightCtor = highlightWindow.Highlight;
     const query = this.query;
     let activeRange: Range | null = null;
     let activePreview: PreviewParts | null = null;
@@ -1145,7 +1177,7 @@ export class CanvasSearchPanel {
   private clearPaint(): void {
     this.activeDomRange = null;
     this.activeDomPreview = null;
-    const css: any = (this.win as any).CSS;
+    const css = (this.win as unknown as HighlightsWindow).CSS;
     try {
       for (const name of this.paintNames()) css?.highlights?.delete(name);
     } catch {

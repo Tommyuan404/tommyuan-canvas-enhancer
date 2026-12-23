@@ -1,9 +1,12 @@
-import type { Menu } from 'obsidian';
+import type { EventRef, Menu } from 'obsidian';
 import type CanvasEnhancerPlugin from '../main';
 import { CanvasLike, isEdge, isNode } from '../types';
 import { hasStyle } from '../canvas/style';
 
 export function registerSelectionMenu(plugin: CanvasEnhancerPlugin): void {
+  interface CanvasWorkspaceEvents {
+    on(name: 'canvas:selection-menu', callback: (menu: Menu, canvas: CanvasLike) => void): EventRef;
+  }
   const handler = (menu: Menu, canvas: CanvasLike) => {
     try {
       const mgr = plugin.manager;
@@ -53,5 +56,6 @@ export function registerSelectionMenu(plugin: CanvasEnhancerPlugin): void {
     }
   };
 
-  plugin.registerEvent((plugin.app.workspace as any).on('canvas:selection-menu', handler));
+  const workspace = plugin.app.workspace as unknown as CanvasWorkspaceEvents;
+  plugin.registerEvent(workspace.on('canvas:selection-menu', handler));
 }

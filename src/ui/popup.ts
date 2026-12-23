@@ -2,7 +2,17 @@ import { setIcon } from 'obsidian';
 import type CanvasEnhancerPlugin from '../main';
 import { ALIGN_ACTIONS } from '../canvas/align';
 import { getEdgeStyle, getNodeStyle, hasStyle } from '../canvas/style';
-import { CanvasLike, CanvasMenuLike, isGroupNode } from '../types';
+import {
+  CanvasElement,
+  CanvasLike,
+  CanvasMenuLike,
+  EdgeLine,
+  EdgeLineWidth,
+  NodeBorder,
+  NodeBorderWidth,
+  NodeShape,
+  isGroupNode,
+} from '../types';
 import { parseColorList } from '../utils/colors';
 
 interface SwatchOption {
@@ -59,6 +69,8 @@ export class PopupMenuUI {
   private currentAnchor: HTMLElement | null = null;
   private outsideHandler: ((ev: PointerEvent) => void) | null = null;
   private outsideTimer: number | null = null;
+  private colorPickerHooks = new WeakSet<HTMLElement>();
+  private alignMenuHooks = new WeakSet<HTMLElement>();
 
   constructor(plugin: CanvasEnhancerPlugin) {
     this.plugin = plugin;
@@ -156,8 +168,8 @@ export class PopupMenuUI {
       menu.menuEl.querySelectorAll(':scope > button'),
     ).find((btn) => btn.querySelector('svg.lucide-palette')) as HTMLElement | undefined;
     if (!paletteBtn) return;
-    if ((paletteBtn as any).__ceColorHooked) return;
-    (paletteBtn as any).__ceColorHooked = true;
+    if (this.colorPickerHooks.has(paletteBtn)) return;
+    this.colorPickerHooks.add(paletteBtn);
     paletteBtn.addEventListener('click', () => {
       try {
         this.augmentColorSubmenu(menu, paletteBtn, canvas);
@@ -176,9 +188,9 @@ export class PopupMenuUI {
     if (!settings.enableCustomColors) return;
     const colors = parseColorList(settings.customColors);
     if (!colors.length) return;
-    const submenu = menu.menuEl.querySelector(
+    const submenu = menu.menuEl.querySelector<HTMLElement>(
       ':scope > .canvas-submenu:not(.ce-panel)',
-    ) as HTMLElement | null;
+    );
     if (!submenu) return;
     if (submenu.querySelector(':scope > .ce-extra-palette')) return;
     const selection = Array.from(canvas.selection);
@@ -212,10 +224,10 @@ export class PopupMenuUI {
     }
   }
 
-  private getCommonSelectionColor(selection: unknown[]): string {
+  private getCommonSelectionColor(selection: CanvasElement[]): string {
     let common: string | null = null;
     for (const el of selection) {
-      const color = String((el as any)?.color || '').trim();
+      const color = (el.color ?? '').trim();
       if (common === null) common = color;
       else if (common.toLowerCase() !== color.toLowerCase()) return '';
     }
@@ -225,17 +237,17 @@ export class PopupMenuUI {
   private applyColorToSelection(canvas: CanvasLike, color: string): void {
     for (const el of Array.from(canvas.selection)) {
       try {
-        if (typeof (el as any).setColor === 'function') {
-          (el as any).setColor(color);
+        if (typeof el.setColor === 'function') {
+          el.setColor(color);
         } else {
-          (el as any).color = color;
+          el.color = color;
         }
       } catch (err) {
         console.error('[Canvas Enhancer] apply color', err);
       }
     }
     try {
-      (canvas as any).requestFrame?.();
+      canvas.requestFrame();
       canvas.requestSave();
     } catch {
       /* ignore */
@@ -277,8 +289,8 @@ export class PopupMenuUI {
       | HTMLElement
       | undefined;
     if (!alignBtn) return;
-    if ((alignBtn as any).__ceAlignHooked) return;
-    (alignBtn as any).__ceAlignHooked = true;
+    if (this.alignMenuHooks.has(alignBtn)) return;
+    this.alignMenuHooks.add(alignBtn);
     alignBtn.addEventListener('click', () => {
       try {
         this.reorderNativeAlignMenu();
@@ -289,17 +301,17 @@ export class PopupMenuUI {
   }
 
   private reorderNativeAlignMenu(): void {
-    const menus = Array.from(document.querySelectorAll('.menu')).filter(
+    const menus = Array.from(activeDocument.querySelectorAll<HTMLElement>('.menu')).filter(
       (m) =>
         m.querySelector('.menu-item[data-section="align-h"]') &&
         m.querySelector('.menu-item[data-section="align-v"]'),
     );
-    const menuEl = menus[menus.length - 1] as HTMLElement | undefined;
+    const menuEl = menus[menus.length - 1];
     if (!menuEl) return;
     if (menuEl.dataset.ceAlignReordered === '1') return;
-    const scroll = menuEl.querySelector('.menu-scroll') as HTMLElement | null;
+    const scroll = menuEl.querySelector<HTMLElement>('.menu-scroll');
     if (!scroll) return;
-    const allItems = Array.from(scroll.querySelectorAll('.menu-item')) as HTMLElement[];
+    const allItems = Array.from(scroll.querySelectorAll<HTMLElement>('.menu-item'));
     const byAction = new Map<string, HTMLElement>();
     for (const item of allItems) {
       const svg = item.querySelector('svg');
@@ -326,12 +338,12 @@ export class PopupMenuUI {
 
     const used = new Set<HTMLElement>();
     const createGroup = () => {
-      const g = document.createElement('div');
+      const g = createDiv();
       g.className = 'menu-group';
       return g;
     };
     const createSeparator = () => {
-      const sep = document.createElement('div');
+      const sep = createDiv();
       sep.className = 'menu-separator';
       return sep;
     };
@@ -397,7 +409,7 @@ export class PopupMenuUI {
         this.closeStylePanel();
       };
       this.outsideHandler = handler;
-      document.addEventListener('pointerdown', handler, true);
+      activeDocument.addEventListener('pointerdown', handler, true);
     }, 0);
   }
 
@@ -407,7 +419,7 @@ export class PopupMenuUI {
       this.outsideTimer = null;
     }
     if (this.outsideHandler) {
-      document.removeEventListener('pointerdown', this.outsideHandler, true);
+      activeDocument.removeEventListener('pointerdown', this.outsideHandler, true);
       this.outsideHandler = null;
     }
     this.currentPanel?.remove();
@@ -439,7 +451,7 @@ export class PopupMenuUI {
         const current = commonValue(shapeTargets.map((n) => getNodeStyle(n).shape));
         this.addSwatchRow(section, '形状', SHAPE_OPTIONS, current, (value) => {
           mgr.applyNodeStylePatch(canvas, shapeTargets, {
-            shape: (value ?? null) as any,
+            shape: (value as NodeShape | undefined) ?? null,
           });
           rerender();
         });
@@ -447,13 +459,17 @@ export class PopupMenuUI {
 
       const borderCurrent = commonValue(selNodes.map((n) => getNodeStyle(n).border));
       this.addSwatchRow(section, '边框', BORDER_OPTIONS, borderCurrent, (value) => {
-        mgr.applyNodeStylePatch(canvas, selNodes, { border: (value ?? null) as any });
+        mgr.applyNodeStylePatch(canvas, selNodes, {
+          border: (value as NodeBorder | undefined) ?? null,
+        });
         rerender();
       });
 
       const widthCurrent = commonValue(selNodes.map((n) => getNodeStyle(n).width));
       this.addSwatchRow(section, '粗细', NODE_WIDTH_OPTIONS, widthCurrent, (value) => {
-        mgr.applyNodeStylePatch(canvas, selNodes, { width: (value ?? null) as any });
+        mgr.applyNodeStylePatch(canvas, selNodes, {
+          width: (value as NodeBorderWidth | undefined) ?? null,
+        });
         rerender();
       });
 
@@ -483,13 +499,17 @@ export class PopupMenuUI {
 
       const lineCurrent = commonValue(selEdges.map((e) => getEdgeStyle(e).line));
       this.addSwatchRow(section, '线条', EDGE_LINE_OPTIONS, lineCurrent, (value) => {
-        mgr.applyEdgeStylePatch(canvas, selEdges, { line: (value ?? null) as any });
+        mgr.applyEdgeStylePatch(canvas, selEdges, {
+          line: (value as EdgeLine | undefined) ?? null,
+        });
         rerender();
       });
 
       const widthCurrent = commonValue(selEdges.map((e) => getEdgeStyle(e).width));
       this.addSwatchRow(section, '粗细', EDGE_WIDTH_OPTIONS, widthCurrent, (value) => {
-        mgr.applyEdgeStylePatch(canvas, selEdges, { width: (value ?? null) as any });
+        mgr.applyEdgeStylePatch(canvas, selEdges, {
+          width: (value as EdgeLineWidth | undefined) ?? null,
+        });
         rerender();
       });
 

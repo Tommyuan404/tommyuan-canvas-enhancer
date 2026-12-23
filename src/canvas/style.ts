@@ -116,15 +116,15 @@ export interface EdgeStylePatch {
 
 export function getNodeStyle(node: CanvasNodeLike): EnhancerNodeStyle {
   const raw = node.unknownData?.[STYLE_KEY];
-  return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as EnhancerNodeStyle) : {};
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw) : {};
 }
 
 export function getEdgeStyle(edge: CanvasEdgeLike): EnhancerEdgeStyle {
   const raw = edge.unknownData?.[STYLE_KEY];
-  return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as EnhancerEdgeStyle) : {};
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw) : {};
 }
 
-export function hasStyle(el: { unknownData?: Record<string, any> }): boolean {
+export function hasStyle(el: { unknownData?: Record<string, unknown> }): boolean {
   const raw = el.unknownData?.[STYLE_KEY];
   return !!raw && typeof raw === 'object' && Object.keys(raw).length > 0;
 }
@@ -135,7 +135,10 @@ function setAttr(el: Element | null | undefined, name: string, value: string | u
   else el.setAttribute(name, value);
 }
 
-function writeStyle(holder: { unknownData?: Record<string, any> }, style: Record<string, any>): void {
+function writeStyle(
+  holder: { unknownData?: Record<string, unknown> },
+  style: EnhancerNodeStyle | EnhancerEdgeStyle,
+): void {
   if (!holder.unknownData) holder.unknownData = {};
   if (Object.keys(style).length === 0) delete holder.unknownData[STYLE_KEY];
   else holder.unknownData[STYLE_KEY] = style;
@@ -146,17 +149,17 @@ function resolveShape(node: CanvasNodeLike): NodeShape | undefined {
   const shape = getNodeStyle(node).shape;
   if (!shape || shape === 'default') return undefined;
   // 旧版本保存的已移除形状（round / pill / ellipse / parallelogram）按默认矩形显示
-  return SUPPORTED_SHAPES.has(shape) ? (shape as NodeShape) : undefined;
+  return SUPPORTED_SHAPES.has(shape) ? (shape) : undefined;
 }
 
 function ensureShapeOutline(nodeEl: HTMLElement): SVGSVGElement {
-  let svg = nodeEl.querySelector(':scope > svg.ce-shape-outline') as SVGSVGElement | null;
+  let svg = nodeEl.querySelector<SVGSVGElement>(':scope > svg.ce-shape-outline');
   if (!svg) {
-    svg = document.createElementNS(SVG_NS, 'svg') as SVGSVGElement;
+    svg = activeDocument.createElementNS(SVG_NS, 'svg');
     svg.classList.add('ce-shape-outline');
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('preserveAspectRatio', 'none');
-    const polygon = document.createElementNS(SVG_NS, 'polygon');
+    const polygon = activeDocument.createElementNS(SVG_NS, 'polygon');
     svg.appendChild(polygon);
     nodeEl.appendChild(svg);
   }
@@ -246,7 +249,7 @@ export function clearEdgeStyleAttrs(edge: CanvasEdgeLike): void {
 
 export function setNodeStyle(nodes: CanvasNodeLike[], patch: NodeStylePatch): void {
   for (const node of nodes) {
-    const cur: Record<string, any> = { ...getNodeStyle(node) };
+    const cur: EnhancerNodeStyle = { ...getNodeStyle(node) };
     if (patch.shape !== undefined) {
       if (isGroupNode(node)) {
         // 分组节点不支持自定义形状
@@ -271,7 +274,7 @@ export function setNodeStyle(nodes: CanvasNodeLike[], patch: NodeStylePatch): vo
 
 export function setEdgeStyle(edges: CanvasEdgeLike[], patch: EdgeStylePatch): void {
   for (const edge of edges) {
-    const cur: Record<string, any> = { ...getEdgeStyle(edge) };
+    const cur: EnhancerEdgeStyle = { ...getEdgeStyle(edge) };
     if (patch.line !== undefined) {
       if (patch.line === null || patch.line === 'solid') delete cur.line;
       else cur.line = patch.line;

@@ -41,11 +41,62 @@ export interface ResolvedExportFolder {
   absolutePath: string;
 }
 
-type AnyRecord = Record<string, any>;
+interface FsPromisesLike {
+  writeFile(path: string, data: Uint8Array): Promise<void>;
+  mkdir(path: string, options: { recursive: boolean }): Promise<string | undefined>;
+  stat(path: string): Promise<{ isDirectory(): boolean }>;
+}
+
+interface NodeFsLike {
+  existsSync?(path: string): boolean;
+  promises?: FsPromisesLike;
+}
+
+interface WebContentsLike {
+  capturePage(rect: { x: number; y: number; width: number; height: number }): Promise<{
+    toPNG(): Uint8Array;
+  }>;
+  getZoomLevel?(): number;
+}
+
+interface SaveDialogResult {
+  canceled?: boolean;
+  filePath?: string;
+}
+
+interface ElectronRemoteLike {
+  getCurrentWebContents?(): WebContentsLike | null | undefined;
+  dialog?: {
+    showSaveDialog(options: Record<string, unknown>): Promise<SaveDialogResult>;
+  };
+  shell?: { showItemInFolder?(path: string): void };
+}
+
+interface ElectronWindow {
+  electron?: { remote?: ElectronRemoteLike };
+  require?(moduleName: string): unknown;
+  nextFrame?(): void | Promise<void>;
+  requestIdleCallback?(callback: () => void, options?: { timeout: number }): number;
+  requestAnimationFrame?(callback: FrameRequestCallback): number;
+  devicePixelRatio: number;
+}
+
+interface VaultWithBasePath {
+  adapter?: { getBasePath?(): string };
+}
+
+function vaultBasePath(vault: unknown): string {
+  const adapter = (vault as VaultWithBasePath | null | undefined)?.adapter;
+  return typeof adapter?.getBasePath === 'function' ? adapter.getBasePath() : '';
+}
 
 /** 规范化设置中填写的仓库内相对文件夹：反斜杠转正斜杠，去掉首尾及重复斜杠。 */
 export function normalizeExportFolder(value: unknown): string {
-  return String(value ?? '')
+  const raw =
+    typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+      ? String(value)
+      : '';
+  return raw
     .trim()
     .replace(/\\/g, '/')
     .replace(/\/+/g, '/')
@@ -132,15 +183,18 @@ export function chooseHighResExportPlan(
   return null;
 }
 
-function nextFrame(win: AnyRecord): Promise<void> {
+function nextFrame(win: ElectronWindow): Promise<void> {
   try {
     if (typeof win.nextFrame === 'function') return Promise.resolve(win.nextFrame());
   } catch {
     /* fall through */
   }
   return new Promise((resolve) => {
-    const raf = win.requestAnimationFrame || window.requestAnimationFrame;
-    raf.call(win, () => resolve());
+    if (typeof win.requestAnimationFrame === 'function') {
+      win.requestAnimationFrame(() => resolve());
+    } else {
+      window.requestAnimationFrame(() => resolve());
+    }
   });
 }
 
@@ -148,7 +202,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-function idle(win: AnyRecord): Promise<void> {
+function idle(win: ElectronWindow): Promise<void> {
   return new Promise((resolve) => {
     if (typeof win.requestIdleCallback === 'function') {
       win.requestIdleCallback(() => resolve(), { timeout: 100 });
@@ -167,9 +221,9 @@ function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
-function defaultSavePath(canvas: CanvasLike, vault: AnyRecord, fileName: string): string {
+function defaultSavePath(canvas: CanvasLike, vault: unknown, fileName: string): string {
   const file = canvas.view?.file;
-  const base = typeof vault?.adapter?.getBasePath === 'function' ? vault.adapter.getBasePath() : '';
+  const base = vaultBasePath(vault);
   if (base && file?.path) {
     const root = String(base).replace(/[\\/]+$/, '');
     const separator = root.includes('\\') ? '\\' : '/';
@@ -217,17 +271,16 @@ export function renderExportFileStem(
     return /[A-Za-z]/.test(leftover) ? whole : expanded;
   });
   text = text.replace(/\.png$/i, '');
-  text = text
-    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
-    .trim()
-    .replace(/[. ]+$/g, '');
+  text = text.replace(/[\\/:*?"<>|]/g, '_');
+  text = Array.from(text, (ch) => (ch.charCodeAt(0) <= 31 ? '_' : ch)).join('');
+  text = text.trim().replace(/[. ]+$/g, '');
   return text || fallback;
 }
 
 function availableExportPath(
   folder: string,
   fileStem: string,
-  nodeFs: AnyRecord,
+  nodeFs: NodeFsLike,
 ): string {
   const separator = folder.includes('\\') ? '\\' : '/';
   for (let index = 1; index <= 9999; index++) {
@@ -262,13 +315,19 @@ export class HighResExporter {
     this.busy = true;
     let progress: Notice | null = null;
     try {
-      const wrapper = canvas.wrapperEl as AnyRecord & HTMLDivElement;
-      const win: AnyRecord = wrapper.win || window;
-      const doc: Document = wrapper.doc || document;
-      const remote = win.electron?.remote || (window as AnyRecord).electron?.remote;
+      const wrapper = canvas.wrapperEl as HTMLDivElement & {
+        win?: ElectronWindow;
+        doc?: Document;
+      };
+      const win: ElectronWindow = wrapper.win || window;
+      const doc: Document = wrapper.doc || activeDocument;
+      const remote =
+        win.electron?.remote || (window as unknown as ElectronWindow).electron?.remote;
       const webContents = remote?.getCurrentWebContents?.();
-      const nodeFs =
-        (window as AnyRecord).require?.('original-fs') || win.require?.('original-fs');
+      const nodeFs = (
+        (window as unknown as ElectronWindow).require?.('original-fs') ||
+        win.require?.('original-fs')
+      ) as NodeFsLike | undefined;
       if (!remote?.dialog?.showSaveDialog || !webContents?.capturePage) {
         new Notice('高清导出仅支持桌面版 Obsidian');
         return null;
@@ -318,10 +377,8 @@ export class HighResExporter {
       if (!outputPath) {
         const configuredFolder = normalizeExportFolder(this.plugin.settings.hdExportFolder);
         if (configuredFolder) {
-          const vault = this.plugin.app.vault as AnyRecord;
-          const vaultBasePath =
-            typeof vault?.adapter?.getBasePath === 'function' ? vault.adapter.getBasePath() : '';
-          const resolved = resolveVaultExportFolder(vaultBasePath, configuredFolder);
+          const basePath = vaultBasePath(this.plugin.app.vault);
+          const resolved = resolveVaultExportFolder(basePath, configuredFolder);
           if (!resolved.ok) throw new Error(resolved.error);
 
           let exists = false;
@@ -351,7 +408,7 @@ export class HighResExporter {
             properties: ['showOverwriteConfirmation'],
           });
           if (dialogResult.canceled || !dialogResult.filePath) return null;
-          outputPath = dialogResult.filePath as string;
+          outputPath = dialogResult.filePath;
         }
       }
       if (!/\.png$/i.test(outputPath)) outputPath += '.png';
@@ -372,9 +429,9 @@ export class HighResExporter {
         y: Number(canvas.y) || 0,
         zoom: Number(canvas.zoom) || 0,
       };
-      const hidden: HTMLElement[] = [];
-      const hide = (el: any) => {
-        if (!el?.classList) return;
+      const hidden: Element[] = [];
+      const hide = (el: Element | null | undefined) => {
+        if (!el) return;
         hidden.push(el);
         el.classList.add('ce-hd-hidden');
       };
@@ -462,7 +519,7 @@ export class HighResExporter {
 
             const nativeImage = await webContents.capturePage(captureRect);
             const pngBytes = nativeImage.toPNG();
-            const blob = new Blob([pngBytes], { type: 'image/png' });
+            const blob = new Blob([Uint8Array.from(pngBytes)], { type: 'image/png' });
             objectUrl = URL.createObjectURL(blob);
             const tileImage = doc.createElement('img');
             tileImage.src = objectUrl;
@@ -561,7 +618,7 @@ export class HighResExporter {
           canvas.deselectAll?.();
           for (const el of originalSelection) {
             if (isNode(el) && canvas.nodes.get(el.id) === el) canvas.select?.(el);
-            else if (isEdge(el) && canvas.edges.get(el.id) === el) (canvas as any).select?.(el);
+          else if (isEdge(el) && canvas.edges.get(el.id) === el) canvas.select?.(el);
           }
         } catch {
           /* ignore */

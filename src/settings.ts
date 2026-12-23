@@ -1,4 +1,5 @@
 import { App, PluginSettingTab, Setting } from 'obsidian';
+import type { SettingDefinitionItem } from 'obsidian';
 import type CanvasEnhancerPlugin from './main';
 import { CanvasEnhancerSettings } from './types';
 import { DEFAULT_CUSTOM_COLORS, parseColorList } from './utils/colors';
@@ -45,6 +46,14 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
   constructor(app: App, plugin: CanvasEnhancerPlugin) {
     super(app, plugin);
     this.plugin = plugin;
+  }
+
+  /**
+   * The tab still uses its custom imperative layout. Returning an empty
+   * definition list lets Obsidian render that layout as the supported fallback.
+   */
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return [];
   }
 
   display(): void {
@@ -132,7 +141,6 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
         slider
           .setLimits(0.1, 0.8, 0.05)
           .setValue(settings.edgeHighlightOpacity)
-          .setDynamicTooltip()
           .onChange(async (value) => {
             settings.edgeHighlightOpacity = value;
             await save();
@@ -189,7 +197,6 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
         slider
           .setLimits(0, 160, 10)
           .setValue(settings.tidyGap)
-          .setDynamicTooltip()
           .onChange(async (value) => {
             settings.tidyGap = value;
             await save();
@@ -203,7 +210,6 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
         slider
           .setLimits(0, 10, 1)
           .setValue(settings.tidyColumns)
-          .setDynamicTooltip()
           .onChange(async (value) => {
             settings.tidyColumns = value;
             await save();
