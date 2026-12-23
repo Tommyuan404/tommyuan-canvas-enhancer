@@ -284,10 +284,10 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('高清导出文件夹')
-      .setDesc('填写当前 Obsidian 仓库内的相对文件夹，例如「Tommyuan A 附件/白板高清导出」。设置后，高清导出的 PNG 会直接保存到该文件夹，不再弹出保存对话框；文件夹不存在会自动创建，同名文件自动编号，不会覆盖旧图。留空则每次导出时自行选择保存位置。')
+      .setDesc('填写当前 Obsidian 仓库内的相对文件夹，例如「附件/白板高清导出」。设置后，高清导出的 PNG 会直接保存到该文件夹，不再弹出保存对话框；文件夹不存在会自动创建，同名文件自动编号，不会覆盖旧图。留空则每次导出时自行选择保存位置。')
       .addText((text) => {
         text
-          .setPlaceholder('例如：Tommyuan A 附件/白板高清导出（留空则每次选择）')
+          .setPlaceholder('例如：附件/白板高清导出（留空则每次选择）')
           .setValue(settings.hdExportFolder || '')
           .onChange(async (value) => {
             settings.hdExportFolder = normalizeExportFolder(value);
