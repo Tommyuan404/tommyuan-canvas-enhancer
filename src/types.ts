@@ -113,6 +113,8 @@ export interface CanvasEnhancerSettings {
   inheritEdgeColor: boolean;
   /** 选中节点后按住 Alt 点击画布空白处，将所选节点移动到点击位置 */
   enableAltClickMove: boolean;
+  /** 从节点拖出连线或拖动已有连线端点时，扩大目标节点的吸附范围 */
+  enableEnhancedConnectionSnap: boolean;
   /** 在划布原生颜色面板中追加自定义颜色 */
   enableCustomColors: boolean;
   /** 自定义颜色列表（#rrggbb） */
@@ -291,6 +293,8 @@ export interface CanvasLike {
   config?: {
     minContainerDimension?: number;
     defaultTextNodeDimensions?: { width: number; height: number };
+    /** 原生目标吸附距离（画布坐标）；拖出 / 改接连线时读取，拖动节点时用于 snapDistance。 */
+    objectSnapDistance?: number;
   };
   options?: { snapToGrid?: boolean };
 }

@@ -64,6 +64,7 @@ export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   hdExportFileName: 'Pasted image {yyyyMMddHHmmss}',
   inheritEdgeColor: true,
   enableAltClickMove: true,
+  enableEnhancedConnectionSnap: true,
   enableCustomColors: true,
   customColors: [...DEFAULT_CUSTOM_COLORS],
   enableAlignShortcuts: true,
@@ -475,6 +476,16 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       .addToggle((toggle) =>
         toggle.setValue(settings.enableAltClickMove).onChange(async (value) => {
           settings.enableAltClickMove = value;
+          await save();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName(t.connectionSnapEnhance.name)
+      .setDesc(t.connectionSnapEnhance.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.enableEnhancedConnectionSnap !== false).onChange(async (value) => {
+          settings.enableEnhancedConnectionSnap = value;
           await save();
         }),
       );

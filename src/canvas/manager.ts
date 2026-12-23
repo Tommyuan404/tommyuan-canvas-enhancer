@@ -73,6 +73,10 @@ const SPLIT_VERTICAL_CHROME = 13;
 const MERGE_VERTICAL_CHROME = 34;
 const SPLIT_HEIGHT_ROUNDING = 5;
 const TEXT_LINE_HEIGHT_FALLBACK = 24;
+/** 连线时目标节点吸附范围的增强倍数（原生 objectSnapDistance 默认 15）。 */
+const CONNECTION_SNAP_ENHANCED_MULTIPLIER = 3;
+/** 缩得很小时仍保证的最小屏幕吸附半径（px），避免增强范围随画布一起缩到几乎点不中。 */
+const CONNECTION_SNAP_MIN_SCREEN_RADIUS = 12;
 
 const SPLIT_MODE_LABELS: Record<SplitMode, string> = {
   line: '每行',
@@ -112,6 +116,8 @@ export interface CanvasState {
   origRedo?: AnyFn | null;
   origZoomBy?: AnyFn | null;
   origZoomToBbox?: AnyFn | null;
+  origObjectSnapDistance?: number | null;
+  connectionSnapPatched?: boolean;
   extendedZoomBypass: boolean;
   wheelTarget?: EventTarget | null;
   wheelHandler?: ((ev: Event) => void) | null;
@@ -217,6 +223,8 @@ export class CanvasManager {
       origRedo: null,
       origZoomBy: null,
       origZoomToBbox: null,
+      origObjectSnapDistance: null,
+      connectionSnapPatched: false,
       extendedZoomBypass: false,
       wheelTarget: null,
       wheelHandler: null,
@@ -367,6 +375,7 @@ export class CanvasManager {
     }
 
     this.patchExtendedZoom(canvas, state);
+    this.patchConnectionSnap(canvas, state);
 
     // 滚轮缩放：在视图容器捕获阶段监听，早于画布自身的 wheel 处理
     const wheelTarget: HTMLElement | null =
@@ -952,6 +961,19 @@ export class CanvasManager {
     } catch {
       /* ignore */
     }
+    if (state.connectionSnapPatched && canvas.config) {
+      try {
+        Object.defineProperty(canvas.config, 'objectSnapDistance', {
+          configurable: true,
+          enumerable: true,
+          writable: true,
+          value: state.origObjectSnapDistance ?? 15,
+        });
+      } catch {
+        /* ignore */
+      }
+      state.connectionSnapPatched = false;
+    }
     if (state.pointerTarget && state.pointerHandler) {
       try {
         state.pointerTarget.removeEventListener('pointerdown', state.pointerHandler, true);
@@ -1019,6 +1041,50 @@ export class CanvasManager {
     this.states.delete(canvas);
     this.attached.delete(canvas);
     this.groupLockSignatures.delete(canvas);
+  }
+
+  /* ----------------------- 增强连线目标吸附 ----------------------- */
+
+  /**
+   * 原生拖出连线 / 拖动已有连线端点时，会在 canvasEl 上添加 is-connecting，
+   * 并在每次指针移动时读取 config.objectSnapDistance 作为目标节点的吸附半径。
+   * 这里把它改成“仅在连线期间生效”的动态值：普通状态与拖动节点时仍返回原生数值，
+   * 所以不会改变节点移动的对象吸附、网格对齐或其他配置。
+   */
+  private patchConnectionSnap(canvas: CanvasLike, state: CanvasState): void {
+    const config = canvas.config;
+    if (!config || typeof config.objectSnapDistance !== 'number') return;
+    const original = config.objectSnapDistance;
+    state.origObjectSnapDistance = original;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- Native config accessors need a stable manager reference.
+    const manager = this;
+    try {
+      Object.defineProperty(config, 'objectSnapDistance', {
+        configurable: true,
+        enumerable: true,
+        get: () => {
+          const base = state.origObjectSnapDistance ?? original;
+          try {
+            if (manager.plugin.settings.enableEnhancedConnectionSnap === false) return base;
+            if (!canvas.canvasEl?.classList.contains('is-connecting')) return base;
+            const enhanced = base * CONNECTION_SNAP_ENHANCED_MULTIPLIER;
+            const scale = manager.getRenderedScale(canvas);
+            if (scale === null) return enhanced;
+            return Math.max(enhanced, CONNECTION_SNAP_MIN_SCREEN_RADIUS / scale);
+          } catch {
+            return base;
+          }
+        },
+        set: (value: number) => {
+          if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+            state.origObjectSnapDistance = value;
+          }
+        },
+      });
+      state.connectionSnapPatched = true;
+    } catch (err) {
+      this.reportError(err);
+    }
   }
 
   /* ----------------------- 越过原生缩放下限 ----------------------- */

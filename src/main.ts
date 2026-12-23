@@ -92,6 +92,7 @@ export default class CanvasEnhancerPlugin extends Plugin {
     this.settings.toolbarOrder = normalizeToolbarOrder(this.settings.toolbarOrder);
     this.settings.customColors = parseColorList(this.settings.customColors);
     this.settings.enableZoomIndicator = this.settings.enableZoomIndicator !== false;
+    this.settings.enableEnhancedConnectionSnap = this.settings.enableEnhancedConnectionSnap !== false;
     this.settings.enableDomainMode = this.settings.enableDomainMode !== false;
     this.settings.domainModeKeepNativeLabels = this.settings.domainModeKeepNativeLabels !== false;
     this.settings.domainModeThreshold = normalizeDomainModeThreshold(

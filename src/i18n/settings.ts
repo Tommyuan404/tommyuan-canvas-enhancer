@@ -35,6 +35,7 @@ export interface SettingsText {
   gridSpacing: SettingCopy;
   gridColumns: SettingCopy;
   altClickMove: SettingCopy;
+  connectionSnapEnhance: SettingCopy;
   minimapHeading: string;
   minimap: SettingCopy;
   canvasSearchHeading: string;
@@ -173,6 +174,10 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     altClickMove: {
       name: 'Alt + 点击移动节点',
       desc: '选中节点后，按住 Alt 并点击画布空白处，所选节点会移动到点击位置（单个节点以中心对齐点击点；多选时整体移动并保持相对位置）。原有鼠标拖动移动节点的方式保持不变。',
+    },
+    connectionSnapEnhance: {
+      name: '连线时增强节点吸附范围',
+      desc: '开启后（默认开启），从节点的连接点拖出新连线，或拖动已有连线的端点改接到别的节点时，目标节点的吸附范围扩大到原来的 3 倍：原生需要靠近目标节点的连接点约 15 个画布单位，增强后约 45 个，更容易吸附到想连接的节点。如果画布缩得很小，还会保证距离目标连接点约 12 个屏幕像素以内都能吸附，避免范围跟着画布缩得几乎点不中。只影响拖动连线时的目标吸附，不改变拖动节点时的对象吸附、网格对齐、已有连线的位置或任何白板数据。关闭后恢复原生范围。',
     },
     minimapHeading: '小地图',
     minimap: {
@@ -346,6 +351,10 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     altClickMove: {
       name: 'Alt-click to move nodes',
       desc: 'With nodes selected, hold Alt and click an empty spot on the canvas to move the selection there. A single node is centered on the click point; multiple nodes move together and keep their relative positions. Dragging nodes with the mouse continues to work as before.',
+    },
+    connectionSnapEnhance: {
+      name: 'Stronger node snapping while connecting edges',
+      desc: 'Enabled by default. When you drag a new edge from a node connection point or drag an existing edge endpoint to reconnect it, the target snap range triples: instead of needing to get within about 15 canvas units of a target connection point like the native behavior, about 45 canvas units will snap. When the canvas is zoomed far out, snapping also stays effective within about 12 screen pixels of a target connection point so the enhanced range never shrinks to an almost impossible target. This only affects target snapping while dragging an edge. Moving-node object snapping, grid alignment, existing edge positions, and all canvas data are untouched. Turn it off to restore the native range.',
     },
     minimapHeading: 'Minimap',
     minimap: {

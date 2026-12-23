@@ -9,7 +9,7 @@
 主要功能：
 
 - **节点与连线样式**：节点可设圆形、菱形、六边形，边框可设虚线、点线、无边框及粗细；连线可设虚线、波浪线、流动虚线和粗细；新拖出的连线可继承起点节点的颜色；可扩充原生颜色选择器。
-- **布局与连接**：所选节点可网格整理；可翻转连线方向、选择相连节点并逐层扩展；`Alt` + 点击空白处可移动所选节点；`Ctrl+G` / `Cmd+G` 可快速把所选节点创建为原生分组。
+- **布局与连接**：所选节点可网格整理；可翻转连线方向、选择相连节点并逐层扩展；`Alt` + 点击空白处可移动所选节点；`Ctrl+G` / `Cmd+G` 可快速把所选节点创建为原生分组；连线时可将目标节点吸附范围增强为原来的 3 倍，缩得很小时仍保证约 12 屏幕像素的有效吸附半径（默认开启，可在「操作增强 → 连线时增强节点吸附范围」关闭）。
 - **高亮与导航**：选中节点时高亮关联连线；右下角可折叠小地图；可用滚轮以鼠标位置为中心缩放，并可突破原生的最远缩小限制查看整张白板。
 - **左下角缩放倍率**：每个白板视图左下角实时显示当前缩放百分比，滚轮、按钮、快捷键、缩放动画与「缩放至适合」都会同步更新；只是只读浮层，不拦截鼠标、不参与缩放。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 滚轮缩放 → 左下角显示缩放倍率** 中关闭（默认开启）。
 - **领域模式（缩远看分组结构，放大看内容）**：开启后（默认开启），缩小画布到设定阈值以内时，按 Obsidian 原生「创建分组」的标题阅读结构：所有有标题的分组——无论最外层还是任意嵌套内层——都在同一时刻以大字居中显示在各自范围的中央，暂时隐藏最外层分组内的卡片内容；未命名分组不产生标题，普通文件／文本节点自身也不会成为领域标题。一个阈值统一控制全部层级：只要缩放不超过它，外层和内层大标题同时出现；放大超过它，全部一起收起并立即完全恢复原生画布，没有单独的内层阈值或分段切换。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 领域模式** 中调节开关、“缩到多小开始显示大标题”（%）、是否同时显示原生左上角分组标题与“居中大标题最大有多大（像素）”。「同时显示原生分组左上角标题」默认开启：原生彩色小标签（包括外层与各层嵌套子分组）与居中大标题并存，方便辨认颜色和完整层级，代价是每个显示大标题的分组都会同时出现左上角小标签与中央大标题两个同名标题；关闭后只保留居中标题，左上角原生标签隐藏。所有居中大标题始终单行显示、不换行；标题太长或分组范围太小会自动缩小字号来放进分组内。只改变显示，不改动任何分组、卡片或连线数据。
@@ -29,6 +29,11 @@
 ## 更新日志
 
 这里按本地发布日期记录每个日期新增的功能。
+
+### 2026-12-24 · v0.11.0
+
+- **连线时增强节点吸附范围**：从节点连接点拖出新连线，或拖动已有连线端点改接其他节点时，目标吸附范围扩大到原生的 3 倍（原生约 15 → 增强后约 45 个画布单位）；画布缩得很小时仍保证约 12 个屏幕像素的有效吸附半径，不会跟着画布缩到几乎点不中。只影响拖动连线时的目标吸附，不改变拖动节点时的对象吸附、网格对齐、已有连线或任何白板数据。默认开启，可在「操作增强 → 连线时增强节点吸附范围」关闭。
+- **设置与文档**：设置页和 README 同步补充连线吸附增强的开关、作用范围与中英文说明。
 
 ### 2026-12-24 · v0.10.0
 
@@ -50,7 +55,7 @@
 
 ## About
 
-Enhance Obsidian Canvas with richer node and edge styles, a semantic Domain mode that centers nested group titles when zoomed out, a live zoom percentage indicator, text splitting and merging, locked group membership, practical layout tools, a collapsible minimap, precise in-canvas search, high-resolution PNG export, and customizable plugin toolbar order.
+Enhance Obsidian Canvas with richer node and edge styles, a semantic Domain mode that centers nested group titles when zoomed out, a live zoom percentage indicator, stronger edge-connection snapping, text splitting and merging, locked group membership, practical layout tools, a collapsible minimap, precise in-canvas search, high-resolution PNG export, and customizable plugin toolbar order.
 
 The plugin works locally inside Obsidian. Its settings page supports English and Simplified Chinese: it follows Obsidian's interface language by default, and you can change it from **Language** at the top of the settings page. Other on-screen controls are currently in Simplified Chinese.
 
@@ -71,6 +76,7 @@ The plugin works locally inside Obsidian. Its settings page supports English and
 - Select directly connected nodes, then repeat to expand the selection one layer at a time.
 - Hold `Alt` and click empty canvas space to move selected nodes to that position.
 - Select nodes and press `Ctrl+G` or `Cmd+G` to wrap them in a native group with 40 px padding and start naming it.
+- While dragging a new edge from a node or reconnecting an existing edge endpoint, target-node snapping can be tripled, with an effective radius of at least about 12 screen pixels when zoomed far out (enabled by default under **Action enhancements → Stronger node snapping while connecting edges**). It only affects edge-drag target snapping; moving-node snapping and grid alignment stay native.
 
 ### Locking group membership
 
