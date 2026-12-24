@@ -10,9 +10,12 @@ import { CanvasEnhancerSettings } from './types';
 import { PopupMenuUI } from './ui/popup';
 import { parseColorList } from './utils/colors';
 import {
+  normalizeDomainModeCoexistOpacity,
+  normalizeDomainModeDisplay,
   normalizeDomainModeMaxFont,
   normalizeDomainModeThreshold,
 } from './canvas/domain-mode';
+import { normalizeGroupPadding } from './canvas/group-padding';
 import {
   ALIGN_ACTIONS,
   migrateLegacyAlignShortcuts,
@@ -94,7 +97,17 @@ export default class CanvasEnhancerPlugin extends Plugin {
     this.settings.enableZoomIndicator = this.settings.enableZoomIndicator !== false;
     this.settings.enableEnhancedConnectionSnap = this.settings.enableEnhancedConnectionSnap !== false;
     this.settings.enableDomainMode = this.settings.enableDomainMode !== false;
+    this.settings.domainModeDisplay = normalizeDomainModeDisplay(this.settings.domainModeDisplay);
+    this.settings.domainModeCoexistOpacity = normalizeDomainModeCoexistOpacity(
+      this.settings.domainModeCoexistOpacity,
+    );
     this.settings.domainModeKeepNativeLabels = this.settings.domainModeKeepNativeLabels !== false;
+    this.settings.domainModeAnimateFade = this.settings.domainModeAnimateFade !== false;
+    this.settings.domainModeFollowGroupColor = this.settings.domainModeFollowGroupColor !== false;
+    this.settings.enableBlankGroupName = this.settings.enableBlankGroupName !== false;
+    this.settings.enableCustomGroupPadding = this.settings.enableCustomGroupPadding !== false;
+    this.settings.groupPadding = normalizeGroupPadding(this.settings.groupPadding);
+    this.settings.enableGroupFrameRename = this.settings.enableGroupFrameRename !== false;
     this.settings.domainModeThreshold = normalizeDomainModeThreshold(
       this.settings.domainModeThreshold,
     );

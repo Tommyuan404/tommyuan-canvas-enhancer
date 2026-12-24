@@ -1,4 +1,4 @@
-import { CanvasNodeLike } from '../types';
+import { CanvasNodeLike, DomainModeDisplay } from '../types';
 
 /** 领域模式：默认值与可调范围。 */
 export const DOMAIN_MODE_DEFAULT_THRESHOLD = 50;
@@ -7,6 +7,9 @@ export const DOMAIN_MODE_MAX_THRESHOLD = 100;
 export const DOMAIN_MODE_DEFAULT_MAX_FONT = 32;
 export const DOMAIN_MODE_MIN_MAX_FONT = 16;
 export const DOMAIN_MODE_MAX_MAX_FONT = 128;
+export const DOMAIN_MODE_DEFAULT_COEXIST_OPACITY = 50;
+export const DOMAIN_MODE_MIN_COEXIST_OPACITY = 10;
+export const DOMAIN_MODE_MAX_COEXIST_OPACITY = 100;
 
 function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
   if (value === null || value === undefined || value === '' || typeof value === 'boolean') {
@@ -24,6 +27,21 @@ export function normalizeDomainModeThreshold(value: unknown): number {
     DOMAIN_MODE_DEFAULT_THRESHOLD,
     DOMAIN_MODE_MIN_THRESHOLD,
     DOMAIN_MODE_MAX_THRESHOLD,
+  );
+}
+
+/** 领域模式显示方式：未知值回退到原有“大标题独显”，保持旧行为不变。 */
+export function normalizeDomainModeDisplay(value: unknown): DomainModeDisplay {
+  return value === 'coexist' ? 'coexist' : 'original';
+}
+
+/** 共存渐显模式下分组内容的起始透明度（百分比，10–100），归一化为整数。 */
+export function normalizeDomainModeCoexistOpacity(value: unknown): number {
+  return clampNumber(
+    value,
+    DOMAIN_MODE_DEFAULT_COEXIST_OPACITY,
+    DOMAIN_MODE_MIN_COEXIST_OPACITY,
+    DOMAIN_MODE_MAX_COEXIST_OPACITY,
   );
 }
 
@@ -46,6 +64,8 @@ export interface DomainGroupNode {
   width: number;
   height: number;
   area: number;
+  /** 原生分组解析后的显示色；null 表示未设色，沿用主题默认文字色。 */
+  color: string | null;
   parent: DomainGroupNode | null;
   children: DomainGroupNode[];
   depth: number;

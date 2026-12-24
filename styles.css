@@ -1256,19 +1256,22 @@
   position: absolute;
   left: 0;
   top: 0;
-  display: none;
+  display: flex;
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
   padding: 0;
   overflow: hidden;
-  color: var(--text-normal);
+  /* 设色分组的大标题沿用该分组原生颜色；未设色分组回退到主题默认文字色。 */
+  color: var(--ce-domain-title-color, var(--text-normal));
   font-weight: 700;
   font-style: normal;
   line-height: 1.12;
   text-align: center;
   pointer-events: none;
   user-select: none;
+  opacity: 0;
+  transition: opacity var(--ce-domain-fade-duration, 450ms) ease-in-out;
   text-shadow:
     0 1px 2px var(--background-primary),
     0 0 4px var(--background-primary);
@@ -1276,8 +1279,8 @@
   font-size: min(var(--ce-domain-desired-font, 32px), var(--ce-domain-fit-size, 24px));
 }
 
-.ce-domain-layer > .ce-domain-group-title.is-visible {
-  display: flex;
+.canvas-wrapper.ce-domain-active .ce-domain-layer > .ce-domain-group-title.is-visible {
+  opacity: 1;
 }
 
 .ce-domain-group-title > .ce-domain-group-title-text {
@@ -1288,20 +1291,78 @@
 }
 
 /* 连线位于独立的 SVG 层，连线注释则是画布直属的浮动层，不在卡片节点内部。
-   领域模式只阅读分组结构，因此连同线身、箭头与注释一起隐藏；退出时随类名移除自动恢复。 */
-.canvas-wrapper.ce-domain-active .canvas-edges,
-.canvas-wrapper.ce-domain-active .canvas-path-label-wrapper {
-  visibility: hidden !important;
+   领域模式只按分组归属决定去留：两端节点同属一个隐藏分组的内部连线及其标签收起；
+   跨到另一个分组的连线、任一端仍然可见的连线，无论颜色或有无标签都保留线身与箭头。
+   退出领域模式时自动恢复原生显示。
+   进入时大标题透明度 0% → 100%，分组内容、内部连线及其注释同时 100% → 0%，同长同缓动；
+   退出时两者反向回到各自原生状态，任意时刻两边透明度之和保持 100%。 */
+.canvas-wrapper.ce-domain-active .canvas-edges > g:not(.ce-domain-edge-kept),
+.canvas-wrapper.ce-domain-active .canvas-path-label-wrapper:not(.ce-domain-edge-kept) {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
-/* 关闭“同时显示原生分组左上角标题”时，才隐藏原生小标签；开启时原生彩色标签与居中大标题并存。 */
+.canvas-wrapper.ce-domain-animating .canvas-edges > g,
+.canvas-wrapper.ce-domain-animating .canvas-path-label-wrapper {
+  transition: opacity var(--ce-domain-fade-duration, 450ms) ease-in-out !important;
+}
+
+/* 关闭“同时显示原生分组左上角标题”时，才淡出原生小标签；开启时原生彩色标签与居中大标题并存。 */
+.canvas-wrapper.ce-domain-animating .canvas-node-group.ce-domain-managed > .canvas-group-label {
+  transition: opacity var(--ce-domain-fade-duration, 450ms) ease-in-out !important;
+}
+
 .canvas-wrapper.ce-domain-active.ce-domain-hide-native-labels .canvas-node-group.ce-domain-managed > .canvas-group-label {
-  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 /* 最外层领域内的普通卡片暂时隐藏，只留下分组结构区域与居中标题；数据本身完全不动。 */
+.canvas-wrapper.ce-domain-animating .canvas-node.ce-domain-content-hidden {
+  transition: opacity var(--ce-domain-fade-duration, 450ms) ease-in-out !important;
+}
+
 .canvas-wrapper.ce-domain-active .canvas-node.ce-domain-content-hidden {
-  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 共存渐显（实验模式）：缩远时大标题 100% 与半透明分组内容同时可见；
+   从阈值放大到 100% 的过程中，大标题 100% → 0%，分组内容起始透明度 → 100%。
+   透明度完全由缩放进度写入的 CSS 变量驱动，不使用定时过渡，往回缩小自动反向。
+   这里刻意不添加 ce-domain-active，避免命中原有模式的隐藏 / 禁用指针规则。 */
+.canvas-wrapper.ce-domain-coexist-active .ce-domain-layer > .ce-domain-group-title {
+  opacity: var(--ce-domain-coexist-title-opacity, 1) !important;
+  transition: none !important;
+}
+
+.canvas-wrapper.ce-domain-coexist-active .canvas-node.ce-domain-coexist-content {
+  opacity: var(--ce-domain-coexist-content-opacity, 1) !important;
+}
+
+.canvas-wrapper.ce-domain-coexist-active .canvas-edges > g.ce-domain-coexist-content,
+.canvas-wrapper.ce-domain-coexist-active .canvas-path-label-wrapper.ce-domain-coexist-content {
+  opacity: var(--ce-domain-coexist-content-opacity, 1) !important;
+}
+
+.canvas-wrapper.ce-domain-coexist-active.ce-domain-hide-native-labels .canvas-node-group.ce-domain-managed > .canvas-group-label {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 领域模式设置分组：只用普通文字标题与说明区分归属，不使用任何彩色卡片、色条或徽标。 */
+.ce-domain-mode-group {
+  margin: 16px 0 4px;
+}
+
+.ce-domain-mode-group > .setting-item.setting-item-heading {
+  margin: 0;
+  padding: 0 0 2px;
+  border-bottom: none;
+}
+
+.ce-domain-mode-group-desc {
+  margin: 0 0 4px;
 }
 
 /* 领域模式设置项：滑块 + 可直接填写的数值输入框 + 单位 */

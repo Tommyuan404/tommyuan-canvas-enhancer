@@ -1,4 +1,4 @@
-import type { AlignActionId, SettingsLanguage, ToolbarActionId } from '../types';
+import type { AlignActionId, DomainModeDisplay, SettingsLanguage, ToolbarActionId } from '../types';
 
 export type ResolvedLanguage = Exclude<SettingsLanguage, 'auto'>;
 
@@ -26,6 +26,10 @@ export interface SettingsText {
   unrelatedEdgeDimming: SettingCopy;
   actionEnhancements: string;
   quickGroup: SettingCopy;
+  customGroupPadding: SettingCopy;
+  groupPadding: SettingCopy;
+  blankGroupName: SettingCopy;
+  groupFrameRename: SettingCopy;
   splitNode: SettingCopy;
   mergeNode: SettingCopy;
   groupLock: SettingCopy;
@@ -47,7 +51,14 @@ export interface SettingsText {
   zoomIndicator: SettingCopy;
   domainModeHeading: string;
   domainMode: SettingCopy;
+  domainModeDisplay: SettingCopy & { options: Record<DomainModeDisplay, string> };
+  domainModeOriginalGroup: SettingCopy;
+  domainModeCoexistGroup: SettingCopy;
+  domainModeCommonGroup: SettingCopy;
+  domainModeCoexistOpacity: SettingCopy;
   domainModeKeepNativeLabels: SettingCopy;
+  domainModeAnimateFade: SettingCopy;
+  domainModeFollowGroupColor: SettingCopy;
   domainModeThreshold: SettingCopy;
   domainModeMaxFontSize: SettingCopy;
   highResExportHeading: string;
@@ -137,7 +148,23 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     actionEnhancements: '操作增强',
     quickGroup: {
       name: 'Ctrl+G 快速分组',
-      desc: '在白板中选中节点后按 Ctrl+G（macOS 也可用 Cmd+G），立即将所选内容创建为原生分组（四周各留出 40px）并进入命名状态。仅在白板为当前活动视图且未在输入框、弹窗或节点文字编辑中生效；启用后，白板内按 Ctrl+G 优先创建分组，而不是打开图谱视图。关闭本项可恢复原生快捷键。',
+      desc: '在白板中选中节点后按 Ctrl+G（macOS 也可用 Cmd+G），立即将所选内容创建为原生分组并进入命名状态。分组边距由下方「自定义新建分组留白」的开启状态与数值决定：默认四周各留 40px，开启自定义后键盘快速分组与手动原生「创建分组」共用那里设定的同一数值。仅在白板为当前活动视图且未在输入框、弹窗或节点文字编辑中生效；启用后，白板内按 Ctrl+G 优先创建分组，而不是打开图谱视图。关闭本项可恢复原生快捷键，不影响「新建分组名称留空」与自定义留白。',
+    },
+    customGroupPadding: {
+      name: '自定义新建分组留白',
+      desc: '默认开启。开启后，无论用 Ctrl+G / Cmd+G 快速分组，还是通过白板原生右键菜单的「创建分组」手动创建，所选内容包围盒四周都会统一留出下方设定的同一数值（默认 40px），所以键盘与手动点击创建出的分组边缘距离完全一致。关闭后不再使用自定义数值：快速分组恢复插件默认的固定 40px 留白，手动「创建分组」恢复 Obsidian 原生留白。本开关独立于「Ctrl+G 快速分组」：即使关闭快捷键，只要这里仍开启，手动「创建分组」也会使用下方数值。只改变新建分组时的外框尺寸，不移动或缩放所选内容，也不改动已有分组。',
+    },
+    groupPadding: {
+      name: '新建分组边缘留白',
+      desc: '新建分组时，所选内容包围盒四周到分组外框的距离，单位像素（px）。默认 40，允许范围 0–200。可以拖动滑块，也可以直接在右侧输入框填写数字：填完按回车或点击别处生效，自动取整，超出范围会调整到最近的边界。该数值仅在「自定义新建分组留白」开启时生效，键盘快速分组与手动「创建分组」共用同一个数。',
+    },
+    blankGroupName: {
+      name: '新建分组名称留空',
+      desc: '默认开启。通过 Ctrl+G 快速分组，或使用白板原生的「创建分组」新建分组时，名称不再预先填入并全选「未命名组」，一开始就是完全空白，同时仍会立即进入命名状态，可以直接输入想要的名称。若不想命名，直接点击别处或按回车，分组会保持真正的无名称，不会留下「未命名组」或任何文字。关闭后恢复 Obsidian 原生行为：新建分组先显示默认的「未命名组」。只影响新建分组的那一刻，不会修改任何已有分组的名称。',
+    },
+    groupFrameRename: {
+      name: '双击分组边框重命名',
+      desc: '默认开启。在白板中直接双击分组的边框轮廓（边框线附近，向内约 10px、向外约 6px 都算命中），即可立即进入该分组的原生命名编辑：自动选中并聚焦这个分组，显示名称输入框并全选原有名称，直接输入新名称即可替换，按回车或点击别处保存。不需要先选中分组，也不需要再寻找或手动点击分组名称文字；已有名称和无名称的分组都可以这样修改。只对分组自身的外框生效，双击分组内部的卡片、连线、分组名称文字、工具栏按钮或其他控件仍按各自原生方式处理；只读模式不生效。关闭后恢复 Obsidian 原生行为，不改动任何分组的位置、大小或白板数据。',
     },
     splitNode: {
       name: '拆分节点',
@@ -209,15 +236,47 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     domainModeHeading: '领域模式',
     domainMode: {
       name: '领域模式（缩远看分组结构，放大看内容）',
-      desc: '缩小画布时，按 Obsidian 原生「创建分组」的标题来阅读结构：当画布缩放比例不超过设定阈值时，所有有标题的原生分组——不管是第几层、有没有嵌套在内——都同时把标题以大字居中显示在各自范围的中央，并暂时隐藏最外层分组内的卡片内容、所有连线（含线身与箭头）及连线标签，方便缩远只看整体结构。阈值只此一个，统一控制外层与所有内层：缩到阈值以内大家一起出现，放大超过阈值大家一起收起并立即完全恢复原生画布，不会出现“先只显示外层、放大后才换成内层”的分段切换。未命名的分组不产生标题；普通文件节点、文本节点自身不会成为领域标题。原生彩色左上角分组标签是否与居中大标题同时显示，由下方选项控制。只改变显示方式，不会修改任何分组、卡片或连线数据。',
+      desc: '【模式A 大标题独显的说明；若在下方选择「模式B 共存渐显」，分组内容不会隐藏，而是按新规则与标题共存渐变。】缩小画布时，按 Obsidian 原生「创建分组」的标题来阅读结构：当画布缩放比例不超过设定阈值时，所有有标题的原生分组——不管是第几层、有没有嵌套在内——都同时把标题以大字居中显示在各自范围的中央，并暂时隐藏最外层分组内的卡片内容，以及两端节点都被隐藏、且同属于至少一个分组（自身分组或共同的嵌套外层分组）的内部连线与其标签，方便缩远看整体结构。只要连线至少有一端仍连接着未分组、可见的节点（例如从外部总主题指向某个分组领域，或两个未分组节点之间），或者两端虽然都被隐藏，但不存在任何同时包含它们的分组（例如两个互不包含的分组之间的跨分组连线），无论颜色与有无标签，线身、箭头和已有标签都会保留，方便看清不同主题、分组与支线之间的宏观关系。阈值只此一个，统一控制外层与所有内层：缩到阈值以内大家一起出现，放大超过阈值大家一起收起并立即完全恢复原生画布，不会出现“先只显示外层、放大后才换成内层”的分段切换。未命名的分组不产生标题；普通文件节点、文本节点自身不会成为领域标题。原生彩色左上角分组标签是否与居中大标题同时显示、是否播放大标题与分组内容的交叉淡化动画、大标题是否跟随分组颜色，分别由下方选项控制。启用「大标题颜色跟随分组颜色」时，设色分组的居中大标题沿用该分组自己的颜色（预设色号与自定义色都按当前主题解析）；未设色分组或关闭该开关后，统一使用主题默认正文文字色。启用「交叉淡化动画」时，进入领域模式后居中大标题透明度由 0% 渐渐增加到 100%，分组内的卡片内容、内部连线及注释由 100% 渐渐减少到 0%，两边同长同缓动、刚好交叉；退出时反向恢复；关闭后立即切换。只改变显示方式，不会修改任何分组、卡片或连线数据。',
+    },
+    domainModeDisplay: {
+      name: '领域模式显示方式',
+      desc: '两套效果都保留在插件中，可随时在这里切换对比。「模式A 大标题独显」保持之前的效果：缩到阈值以内后居中大标题保持 100%，分组内的卡片、内部连线及标签最终完全隐藏，只突出标题与分组结构。「模式B 共存渐显」则让标题与内容并存：缩到阈值及更远时，大标题以 100% 显示，同时分组内的卡片、内部连线及标签仍以设定的起始透明度可见；从阈值往放大方向滚动时，大标题连续从 100% 渐变到 0%，分组内容同时从起始透明度连续渐变到 100%，到 100% 缩放时完全恢复原生画布；往回缩小则整个过程平滑反向。模式B 不播放模式A 的定时交叉淡化，完全跟随缩放实时变化。两种模式只改变显示，不修改白板数据。',
+      options: {
+        original: '模式A 大标题独显',
+        coexist: '模式B 共存渐显',
+      },
+    },
+    domainModeCoexistOpacity: {
+      name: '模式B 共存渐显：内容起始透明度',
+      desc: '仅在显示方式选择「模式B 共存渐显」时生效。控制缩到「缩到多小开始显示大标题」阈值及更远时，分组内卡片、内部连线及标签的起始透明度。默认 50%，允许范围 10%–100%。随着放大，内容会从这个值连续渐变到 100%，大标题同时从 100% 渐变到 0%。可以拖动滑块，也可以直接在右侧输入框填写数字，按回车或点击别处生效，自动取整并限制范围；修改自动保存并立即生效。设为 100% 时远处内容也完全清晰，设为较小的值则内容更淡、大标题更突出。',
+    },
+    domainModeOriginalGroup: {
+      name: '仅模式A（大标题独显）生效',
+      desc: '以下设置只在「领域模式显示方式」选择「模式A 大标题独显」时参与显示。切到「模式B 共存渐显」后，这里的设置会原样保留但不生效。',
+    },
+    domainModeCoexistGroup: {
+      name: '仅模式B（共存渐显）生效',
+      desc: '以下设置只在「领域模式显示方式」选择「模式B 共存渐显」时参与显示。切回「模式A 大标题独显」后，这里的数值会原样保留但不生效。',
+    },
+    domainModeCommonGroup: {
+      name: '两种模式共用',
+      desc: '以下设置在「模式A 大标题独显」与「模式B 共存渐显」中都生效；切换显示方式不会丢失或重置这些选项。',
     },
     domainModeKeepNativeLabels: {
       name: '同时显示原生分组左上角标题',
       desc: '默认开启：领域模式显示居中大标题时，同时保留 Obsidian 原生彩色左上角分组标签（包括外层与各层嵌套子分组），便于同时辨认分组颜色与完整层级。代价是：每个正在显示大标题的分组都会在左上角和中央各出现一次同名标题。关闭后只保留居中大标题，所有原生左上角分组标签暂时隐藏，画面更简洁。',
     },
+    domainModeAnimateFade: {
+      name: '模式A 大标题独显：交叉淡化动画（标题淡入、分组内容淡出）',
+      desc: '仅对「模式A 大标题独显」生效；「模式B 共存渐显」完全跟随缩放连续变化，不使用这里的定时动画。默认关闭，需要在这里手动打开。开启后进入模式A 时，居中大标题透明度从 0% 渐渐增加到 100%，同时分组内的卡片内容、内部连线及注释从 100% 渐渐减少到 0%，两边同长同缓动、刚好交叉；放大退出时反向恢复。关闭后大标题与分组内容立即切换，不播放透明度过渡。',
+    },
+    domainModeFollowGroupColor: {
+      name: '大标题颜色跟随分组颜色',
+      desc: '默认关闭，需要在这里手动打开。开启后居中大标题会沿用所在分组自己的原生颜色（预设色号与自定义色均按当前主题解析），不再是统一白色；未设色分组使用主题默认文字色。关闭后所有大标题统一使用当前主题的默认正文文字色。',
+    },
     domainModeThreshold: {
       name: '缩到多小开始显示大标题',
-      desc: '控制画布缩小到什么程度，才开始把分组标题变成居中大字。这里填的是画布的缩放百分比：数字越小，代表画布要缩得越小。比如填 50%，就是把画布缩到一半或更小时显示大标题，重新放大超过 50% 就马上恢复原样；填 30% 要缩得更小才出现；填 80% 稍微缩一点就会出现。这个数值统一控制所有层级：只要不超过它，最外层和所有嵌套内层分组的大标题同时显示；一超过，全部一起收起，没有单独的“内层阈值”。可以拖动滑块，也可以直接在滑块右边的输入框填写数字：填完按回车或点别处生效，超出 1%–100% 会自动调整到边界并取整。',
+      desc: '控制画布缩小到什么程度，才开始把分组标题变成居中大字。这里填的是画布的缩放百分比：数字越小，代表画布要缩得越小。比如填 50%，就是把画布缩到一半或更小时显示大标题，重新放大超过 50% 就马上恢复原样；填 30% 要缩得更小才出现；填 80% 稍微缩一点就会出现。这个数值统一控制所有层级：只要不超过它，最外层和所有嵌套内层分组的大标题同时显示；一超过，全部一起收起，没有单独的“内层阈值”。可以拖动滑块，也可以直接在滑块右边的输入框填写数字：填完按回车或点别处生效，超出 1%–100% 会自动调整到边界并取整。在模式A 中，这个阈值就是切回原生画布的边界。在模式B 共存渐显中，这个阈值表示大标题达到 100% 且分组内容处于起始透明度的缩放点；从该阈值继续放大到 100% 的区间内，大标题逐渐淡到 0%，内容逐渐恢复到 100%，因此模式B 要到 100% 缩放才完全回到原生画布。',
     },
     domainModeMaxFontSize: {
       name: '居中大标题最大有多大（像素）',
@@ -314,7 +373,23 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     actionEnhancements: 'Action enhancements',
     quickGroup: {
       name: 'Quick group with Ctrl+G',
-      desc: 'Select nodes on a canvas and press Ctrl+G (or Cmd+G on macOS) to wrap them in a native group with 40 px of padding on every side and start naming it. This only works when the canvas is the active view and focus is not in an input, a dialog, or node text editing. While enabled, Ctrl+G on a canvas creates a group instead of opening the graph view. Turn this off to restore the native shortcut.',
+      desc: 'Select nodes on a canvas and press Ctrl+G (or Cmd+G on macOS) to wrap them in a native group and start naming it. The gap around the selection is controlled by Custom padding for new groups below: it is 40 px on every side by default, and when custom padding is on, quick grouping and Canvas’s native context-menu Create group action share the value configured there. This only works when the canvas is the active view and focus is not in an input, a dialog, or node text editing. While enabled, Ctrl+G on a canvas creates a group instead of opening the graph view. Turn this off to restore the native shortcut without affecting blank new-group names or custom padding.',
+    },
+    customGroupPadding: {
+      name: 'Custom padding for new groups',
+      desc: 'Enabled by default. When on, groups created with Ctrl+G quick grouping and groups created manually through Canvas’s native context-menu Create group action both leave the same configurable gap around the selection’s bounding box (40 px by default), so keyboard-created and manually created groups have identical spacing around their contents. When off, the custom value is ignored: quick grouping returns to the plugin’s fixed 40 px default, and manual Create group returns to Obsidian’s native padding. This switch is independent of Ctrl+G quick grouping: even if the shortcut is off, manual group creation still uses the value below while this option remains on. It only changes the new group’s outer rectangle; selected content and existing groups are never moved, resized, or modified.',
+    },
+    groupPadding: {
+      name: 'Padding around new groups',
+      desc: 'The distance in pixels between the selection’s bounding box and the outer edges of a new group. Default 40, allowed range 0–200. Drag the slider, or type a number directly into the box on the right: press Enter or click elsewhere to apply. Values are rounded to whole pixels and clamped to the nearest allowed boundary. This number is used only while Custom padding for new groups is enabled, and quick grouping and manual Create group share the same value.',
+    },
+    blankGroupName: {
+      name: 'Leave the name of new groups blank',
+      desc: 'Enabled by default. When you create a group with Ctrl+G quick grouping or with Obsidian’s native Create group action, the name no longer starts as “Untitled group” filled in and selected. It starts completely empty while still entering naming mode right away, so you can type the name you want immediately. If you do not want to name it, click elsewhere or press Enter and the group stays truly unnamed, with no “Untitled group” or any other text left behind. Turn this off to restore Obsidian’s native behavior, where new groups start with “Untitled group”. This only affects the moment a group is created and never changes the names of existing groups.',
+    },
+    groupFrameRename: {
+      name: 'Double-click a group frame to rename',
+      desc: 'Enabled by default. Double-click a group’s outline directly on a canvas to enter that group’s native rename editor immediately: the group is selected and focused, its name box appears with the existing name selected, and you can type a replacement right away. Press Enter or click elsewhere to save. You do not need to select the group first or find and click its name text. The hit area accepts clicks on the border line and roughly 10 px inside or 6 px outside it. The shortcut only applies to a group’s own outer frame; double-clicking cards inside the group, edges, the group name text itself, toolbar buttons, or other controls keeps its normal behavior. Read-only canvases are unaffected. Turning this off restores Obsidian’s native behavior. It never moves or resizes a group and does not modify other canvas data.',
     },
     splitNode: {
       name: 'Split node',
@@ -386,15 +461,47 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     domainModeHeading: 'Domain mode',
     domainMode: {
       name: 'Domain mode (group structure when zoomed out, content when zoomed in)',
-      desc: 'When you zoom out, read the canvas through the titles of native Obsidian groups: whenever the canvas zoom is at or below the configured threshold, every labeled native group — outermost or nested at any depth — simultaneously shows its title in large type at the center of its own range. Card contents inside the outermost groups, along with all canvas connections (lines and arrowheads) and edge labels, are temporarily hidden so only the overall structure stands out. That single threshold governs every level: zoom to or below it and all outer and inner titles appear together; zoom past it and all of them disappear together as the fully native canvas returns immediately. There is no separate inner threshold and no staged “outer first, inner later” switching. Unnamed groups produce no title, and file or text cards never become domain titles themselves. Whether the native colored top-left group labels stay visible alongside the centered titles is controlled by the option below. This is display-only and never changes groups, cards, or edges.',
+      desc: '[Notes for Mode A — Large titles only. If Mode B — Coexist fade is selected below, grouped content no longer hides; it stays visible and crossfades with the titles as described there.] When you zoom out, read the canvas through the titles of native Obsidian groups: whenever the canvas zoom is at or below the configured threshold, every labeled native group — outermost or nested at any depth — simultaneously shows its title in large type at the center of its own range. Card contents inside the outermost groups, along with internal connections whose two endpoint nodes are both hidden and belong to the same group and their labels, are temporarily hidden so the overall structure stands out. Any connection with at least one still-visible, ungrouped endpoint — for example, an external overall theme pointing into a grouped domain, or a connection between two ungrouped nodes — or whose two hidden endpoints belong to different groups (a cross-group connection, with no shared group containing both endpoints) keeps its line, arrowheads, and existing label regardless of color or whether it has a label, so high-level relationships between themes, groups, and branches stay visible. That single threshold governs every level: zoom to or below it and all outer and inner titles appear together; zoom past it and all of them disappear together as the fully native canvas returns immediately. There is no separate inner threshold and no staged “outer first, inner later” switching. Unnamed groups produce no title, and file or text cards never become domain titles themselves. Whether the native colored top-left group labels stay visible alongside the centered titles, whether the centered-title crossfade plays, and whether titles follow their group colors are each controlled by the switches below. With “Match title color to the group color” on, a colored group’s centered title inherits that group’s own native color (preset and custom colors resolved for the current theme); uncolored groups or turning that switch off use the theme’s default body text color. With “Crossfade animation” on, entering Domain mode gradually raises centered titles from 0% to 100% opacity while cards inside the groups, their internal connections, and annotations fall from 100% to 0% over the same duration and easing; leaving reverses both. Turning it off switches instantly. This is display-only and never changes groups, cards, or edges.',
+    },
+    domainModeDisplay: {
+      name: 'Domain mode display',
+      desc: 'Both effects are kept in the plugin so you can switch between them here at any time and compare. “Mode A — Large titles only” preserves the previous behavior: at or below the threshold, centered titles stay at 100% while cards, internal connections, and labels inside the groups ultimately hide completely, leaving only titles and group structure. “Mode B — Coexist fade” keeps titles and grouped content visible together: at or below the threshold, large titles show at 100% while cards, internal connections, and labels inside groups remain visible at the configured starting opacity. As you zoom in from the threshold toward 100%, titles fade continuously from 100% to 0% while grouped content rises continuously from its starting opacity to 100%; at 100% zoom the fully native canvas is restored. Zooming back out reverses the whole transition smoothly. Mode B does not use Mode A’s timed crossfade; it follows zoom in real time. Both modes only change the display; canvas data is never modified.',
+      options: {
+        original: 'Mode A — Large titles only',
+        coexist: 'Mode B — Coexist fade',
+      },
+    },
+    domainModeCoexistOpacity: {
+      name: 'Mode B — Coexist fade: starting opacity of group content',
+      desc: 'Only used when Domain mode display is set to “Mode B — Coexist fade”. Controls the starting opacity of cards, internal connections, and labels inside groups at or below the large-title threshold. Default 50%, allowed range 10%–100%. As you zoom in, grouped content fades continuously from this value to 100% while centered titles fade from 100% to 0%. Drag the slider or type a number directly into the box on the right; press Enter or click elsewhere to apply. Values are rounded to whole percentages, clamped to the allowed range, saved automatically, and applied immediately. At 100% content stays fully clear even when far out; lower values make content subtler and titles more prominent.',
+    },
+    domainModeOriginalGroup: {
+      name: 'Only applies to Mode A — Large titles only',
+      desc: 'These settings take effect only when Domain mode display is set to “Mode A — Large titles only”. If you switch to “Mode B — Coexist fade”, they are kept unchanged but no longer affect the display.',
+    },
+    domainModeCoexistGroup: {
+      name: 'Only applies to Mode B — Coexist fade',
+      desc: 'These settings take effect only when Domain mode display is set to “Mode B — Coexist fade”. If you switch back to “Mode A — Large titles only”, the value here is kept but no longer affects the display.',
+    },
+    domainModeCommonGroup: {
+      name: 'Shared by both modes',
+      desc: 'These settings apply in both Mode A — Large titles only and Mode B — Coexist fade. Switching the display mode never loses or resets them.',
     },
     domainModeKeepNativeLabels: {
       name: 'Also show native top-left group titles',
       desc: 'Enabled by default: while Domain mode shows centered titles, the native colored top-left group labels remain visible too, including the outermost group and nested child groups at every depth. This keeps color cues and the full hierarchy visible at a glance. The trade-off is that every labeled group showing a large centered title appears twice: once in its native top-left pill and once at the center. Turn this off to keep only the centered titles and temporarily hide every native top-left group label for a cleaner view.',
     },
+    domainModeAnimateFade: {
+      name: 'Mode A — Large titles only: Crossfade animation (titles fade in, grouped content fades out)',
+      desc: 'Only applies to “Mode A — Large titles only”. “Mode B — Coexist fade” changes continuously with zoom and does not use this timed animation. Off by default; turn it on here when you want it. Once enabled, entering Mode A raises centered titles from 0% to 100% opacity while card contents inside the groups, their internal connections, and annotations fall from 100% to 0% opacity over the same duration and easing, crossing each other; zooming back out past the threshold reverses the transition. When off, titles and grouped content switch instantly with no opacity transition.',
+    },
+    domainModeFollowGroupColor: {
+      name: 'Match title color to the group color',
+      desc: 'Off by default; turn it on here when you want it. Once enabled, each centered title uses its own group’s native color (preset and custom colors are resolved for the current theme) instead of a uniform white; uncolored groups use the theme’s default text color. When off, every title uses the theme’s default body text color.',
+    },
     domainModeThreshold: {
       name: 'Zoom threshold for entering Domain mode',
-      desc: 'Domain mode is active whenever the current canvas zoom is at or below this percentage. For example, 50% means centered group titles appear at half zoom or further out, and the fully native canvas returns as soon as you zoom past 50%. Lower values wait until you are further out; higher values switch earlier. This single value governs every nesting level: at or below it, the outermost and all nested inner group titles appear together; above it, all disappear together. There is no separate threshold for inner groups. Drag the slider or type a number directly into the box to its right; press Enter or click elsewhere to apply. Values outside 1%–100% are rounded and clamped to the range.',
+      desc: 'Domain mode is active whenever the current canvas zoom is at or below this percentage. For example, 50% means centered group titles appear at half zoom or further out, and the fully native canvas returns as soon as you zoom past 50%. Lower values wait until you are further out; higher values switch earlier. This single value governs every nesting level: at or below it, the outermost and all nested inner group titles appear together; above it, all disappear together. There is no separate threshold for inner groups. Drag the slider or type a number directly into the box to its right; press Enter or click elsewhere to apply. Values outside 1%–100% are rounded and clamped to the range. In Mode A, this threshold is the boundary where the fully native canvas returns. In Mode B — Coexist fade, this threshold is the zoom at which large titles are at 100% and grouped content sits at its starting opacity. From there up to 100% zoom, titles fade continuously to 0% while content rises to 100%, so Mode B returns to the fully native canvas at 100% zoom.',
     },
     domainModeMaxFontSize: {
       name: 'Maximum group title font size',

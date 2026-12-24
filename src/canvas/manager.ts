@@ -47,10 +47,16 @@ import { CanvasSearchPanel } from './search';
 import {
   DomainGroupNode,
   buildDomainGroupTree,
+  normalizeDomainModeCoexistOpacity,
+  normalizeDomainModeDisplay,
   normalizeDomainModeMaxFont,
   normalizeDomainModeThreshold,
   readDomainGroupLabel,
 } from './domain-mode';
+import {
+  DEFAULT_GROUP_PADDING,
+  normalizeGroupPadding,
+} from './group-padding';
 import {
   extendedMinZoom,
   fitZoomForCanvas,
@@ -77,6 +83,22 @@ const TEXT_LINE_HEIGHT_FALLBACK = 24;
 const CONNECTION_SNAP_ENHANCED_MULTIPLIER = 3;
 /** 缩得很小时仍保证的最小屏幕吸附半径（px），避免增强范围随画布一起缩到几乎点不中。 */
 const CONNECTION_SNAP_MIN_SCREEN_RADIUS = 12;
+/** 领域模式激活期间，标在仍需保留的连线及其标签上的类名；同一隐藏分组内部的连线则收起。 */
+const DOMAIN_KEPT_EDGE_CLASS = 'ce-domain-edge-kept';
+/** 领域大标题淡入与分组内容淡出共用的交叉淡化时长（毫秒）。 */
+const DOMAIN_MODE_FADE_DURATION_MS = 450;
+/** 共存渐显实验模式：跟随内容一起改变透明度的节点 / 内部连线标记类。 */
+const DOMAIN_COEXIST_CONTENT_CLASS = 'ce-domain-coexist-content';
+/** 绕过原生 createGroupNode 的「未命名组」默认值所用的零宽占位；创建返回后立即清空。 */
+const BLANK_GROUP_LABEL_PROBE = '\u200b';
+/** 双击分组边框重命名：轮廓线向内 / 向外各允许多少屏幕像素的命中容差。 */
+const GROUP_FRAME_RENAME_INSIDE_TOLERANCE_PX = 10;
+const GROUP_FRAME_RENAME_OUTSIDE_TOLERANCE_PX = 6;
+
+/** 一条连线对应的 DOM：线身与箭头分组、连线标签浮层。 */
+function edgeDisplayElements(edge: CanvasEdgeLike): Array<Element | null | undefined> {
+  return [edge.lineGroupEl, edge.lineEndGroupEl, edge.labelElement?.wrapperEl];
+}
 
 const SPLIT_MODE_LABELS: Record<SplitMode, string> = {
   line: '每行',
@@ -111,6 +133,7 @@ export interface CanvasState {
   origUpdateSelection: AnyFn;
   origRequestFrame: AnyFn;
   origAddEdge?: AnyFn | null;
+  origCreateGroupNode?: AnyFn | null;
   origGetContainingNodes?: AnyFn | null;
   origUndo?: AnyFn | null;
   origRedo?: AnyFn | null;
@@ -123,6 +146,8 @@ export interface CanvasState {
   wheelHandler?: ((ev: Event) => void) | null;
   pointerTarget?: EventTarget | null;
   pointerHandler?: ((ev: Event) => void) | null;
+  groupRenameTarget?: EventTarget | null;
+  groupRenameHandler?: ((ev: Event) => void) | null;
   groupKeyScope?: Scope | null;
   groupKeyHandler?: KeymapEventHandler | null;
   /** 领域模式激活期间的低频刷新定时器（捕获分组标题 / 几何变化）。 */
@@ -131,6 +156,8 @@ export interface CanvasState {
   domainLayer?: HTMLElement | null;
   domainTitles?: Map<string, DomainTitleEntry>;
   domainActive?: boolean;
+  /** 已退出领域模式、正在播放标题淡出 / 内容淡入时的清理定时器。 */
+  domainReleaseTimer?: number | null;
   /** 左下角实时缩放倍率读数。 */
   zoomIndicatorEl?: HTMLElement | null;
   zoomIndicatorText?: string;
@@ -170,6 +197,8 @@ export class CanvasManager {
   private alignKeyTimer: number | null = null;
   private alignKeyPending: AlignActionId | null = null;
   private groupLockSignatures = new WeakMap<CanvasLike, string>();
+  /** 标记由插件快捷分组自己发起的 createGroupNode 调用，避免重复改写其矩形。 */
+  private pluginGroupOptions = new WeakSet<object>();
 
   constructor(plugin: CanvasEnhancerPlugin) {
     this.plugin = plugin;
@@ -218,6 +247,7 @@ export class CanvasManager {
       origUpdateSelection: canvas.updateSelection.bind(canvas) as unknown as AnyFn,
       origRequestFrame: canvas.requestFrame.bind(canvas) as unknown as AnyFn,
       origAddEdge: null,
+      origCreateGroupNode: null,
       origGetContainingNodes: null,
       origUndo: null,
       origRedo: null,
@@ -230,12 +260,15 @@ export class CanvasManager {
       wheelHandler: null,
       pointerTarget: null,
       pointerHandler: null,
+      groupRenameTarget: null,
+      groupRenameHandler: null,
       groupKeyScope: null,
       groupKeyHandler: null,
       domainWatchTimer: null,
       domainLayer: null,
       domainTitles: new Map(),
       domainActive: false,
+      domainReleaseTimer: null,
       zoomIndicatorEl: null,
       zoomIndicatorText: '',
       zoomIndicatorRaf: null,
@@ -340,6 +373,47 @@ export class CanvasManager {
       };
     }
 
+    // 包装原生 createGroupNode：先把右键菜单手动分组的留白对齐键盘快速分组，
+    // 再处理默认留空名称：原生会先填入「未命名组」并全选，开启开关时用不可见占位
+    // 绕过默认值，待原生完成选中 / 渲染 / 聚焦后同步清空，再由插件补发一次保存，
+    // 使撤销历史直接记录空白名称而不是占位或默认文字。
+    const originalCreateGroupNode = canvas.createGroupNode?.bind(canvas);
+    if (typeof originalCreateGroupNode === 'function') {
+      state.origCreateGroupNode = originalCreateGroupNode as unknown as AnyFn;
+      canvas.createGroupNode = function (
+        this: CanvasLike,
+        options: Parameters<NonNullable<CanvasLike['createGroupNode']>>[0],
+      ): CanvasNodeLike {
+        const plainOptions = options ?? {};
+        let groupOptions = plainOptions;
+        try {
+          // 原生右键「创建分组」自己只留 20px；键盘快速分组留 40px，两者一致。
+          if (manager.shouldAlignNativeGroupPadding(plainOptions)) {
+            const rect = manager.measureGroupSelectionRect(this, manager.resolveGroupPadding());
+            if (rect) groupOptions = { ...plainOptions, pos: rect, size: rect };
+          }
+        } catch (err) {
+          manager.reportError(err);
+        }
+        const blankName =
+          manager.plugin.settings.enableBlankGroupName !== false && !groupOptions.label;
+        if (!blankName) return originalCreateGroupNode.call(this, groupOptions);
+        const shouldSave = groupOptions.save !== false;
+        const group = originalCreateGroupNode.call(this, {
+          ...groupOptions,
+          label: BLANK_GROUP_LABEL_PROBE,
+          save: false,
+        });
+        try {
+          manager.finishBlankGroupName(this, group);
+          if (shouldSave) this.requestSave();
+        } catch (err) {
+          manager.reportError(err);
+        }
+        return group;
+      };
+    }
+
     // 分组锁定：原生拖动时用 getContainingNodes(group.getBBox()) 收集随行节点。
     // 在这里过滤重叠产生的错误归属，锁定的成员由本插件控制，其余情况保持原生行为。
     const originalGetContainingNodes = canvas.getContainingNodes?.bind(canvas);
@@ -403,6 +477,18 @@ export class CanvasManager {
       wheelTarget.addEventListener('pointerdown', pointerHandler, { capture: true });
       state.pointerTarget = wheelTarget;
       state.pointerHandler = pointerHandler;
+
+      // 双击分组边框重命名：在捕获阶段先按屏幕几何命中分组轮廓，再进入原生标签编辑。
+      const groupRenameHandler = (ev: Event) => {
+        try {
+          this.handleGroupFrameDoubleClick(canvas, ev as MouseEvent);
+        } catch (err) {
+          this.reportError(err);
+        }
+      };
+      wheelTarget.addEventListener('dblclick', groupRenameHandler, { capture: true });
+      state.groupRenameTarget = wheelTarget;
+      state.groupRenameHandler = groupRenameHandler;
     }
 
     this.ensurePrototypes(canvas);
@@ -452,6 +538,123 @@ export class CanvasManager {
       }
     } catch (err) {
       this.reportError(err);
+    }
+  }
+
+  /**
+   * 原生 selection 右键菜单的「创建分组」回调固定以 { pos: rect, size: rect } 调用
+   * canvas.createGroupNode，且两者引用同一个对象；插件自己的快速分组会在 WeakSet 中标记，
+   * 不参与改写。其他显式传入尺寸、保存或聚焦选项的调用仍保持原样。
+   * 是否改写只由「自定义新建分组留白」开关决定，与 Ctrl+G 快速分组开关相互独立。
+   */
+  private shouldAlignNativeGroupPadding(
+    options: Parameters<NonNullable<CanvasLike['createGroupNode']>>[0],
+  ): boolean {
+    return (
+      this.plugin.settings.enableCustomGroupPadding !== false &&
+      !this.pluginGroupOptions.has(options) &&
+      options.pos === options.size &&
+      options.label === undefined &&
+      options.save === undefined &&
+      options.focus === undefined
+    );
+  }
+
+  /**
+   * 当前键盘快速分组应使用的留白：开启自定义留白时取设置值（默认 40，范围 0–200）；
+   * 关闭自定义时回到插件原有固定 40。手动「创建分组」只在开启自定义时改用该值，
+   * 否则保持 Obsidian 原生留白。
+   */
+  private resolveGroupPadding(): number {
+    const settings = this.plugin.settings;
+    return settings.enableCustomGroupPadding !== false
+      ? normalizeGroupPadding(settings.groupPadding)
+      : DEFAULT_GROUP_PADDING;
+  }
+
+  /**
+   * 测量所选节点 / 连线的包围盒并留出统一分组边距；键盘快捷分组与原生右键手动分组
+   * 都调用这一处，确保两条入口得到完全相同的坐标与尺寸。
+   */
+  private measureGroupSelectionRect(canvas: CanvasLike, padding: number): {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null {
+    const selection = Array.from(canvas.selection);
+    if (!selection.length) return null;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    let measured = 0;
+    for (const el of selection) {
+      // 只接受当前画布仍有效的选中项，忽略残留/占位对象。
+      if (isNode(el)) {
+        if (canvas.nodes.get(el.id) !== el) continue;
+      } else if (isEdge(el)) {
+        if (canvas.edges.get(el.id) !== el) continue;
+      } else {
+        continue;
+      }
+      let box: CanvasBounds | undefined;
+      try {
+        box = typeof el.getBBox === 'function' ? el.getBBox() : undefined;
+      } catch {
+        box = undefined;
+      }
+      if (!box && isNode(el)) {
+        box = {
+          minX: el.x,
+          minY: el.y,
+          maxX: el.x + el.width,
+          maxY: el.y + el.height,
+        };
+      }
+      if (!box) continue;
+      const { minX: x1, minY: y1, maxX: x2, maxY: y2 } = box;
+      if (![x1, y1, x2, y2].every((v) => typeof v === 'number' && Number.isFinite(v))) continue;
+      minX = Math.min(minX, x1);
+      minY = Math.min(minY, y1);
+      maxX = Math.max(maxX, x2);
+      maxY = Math.max(maxY, y2);
+      measured++;
+    }
+    if (!measured) return null;
+    const gap = normalizeGroupPadding(padding);
+    return {
+      x: minX - gap,
+      y: minY - gap,
+      width: maxX - minX + gap * 2,
+      height: maxY - minY + gap * 2,
+    };
+  }
+
+  /**
+   * 把刚创建、仍处于命名状态的分组从零宽占位改为真正的空白名称。
+   * 只清理由 createGroupNode 包装器传入的占位，不碰调用方明确指定的名称。
+   */
+  private finishBlankGroupName(canvas: CanvasLike, group: CanvasNodeLike): void {
+    if (!group || group.label !== BLANK_GROUP_LABEL_PROBE) return;
+    if (typeof group.setLabel === 'function') group.setLabel('');
+    else group.label = '';
+    try {
+      group.labelEl?.setText('');
+    } catch {
+      if (group.labelEl) group.labelEl.textContent = '';
+    }
+    try {
+      // 仍在编辑时原生 render 会保留已清空的输入框；未聚焦（focus: false）时则隐藏空标签。
+      group.render?.();
+    } catch {
+      /* ignore */
+    }
+    try {
+      // 原生同步流程里可能已按占位文字生成过领域大标题 / 样式标记，立即按空白名称重算。
+      this.refreshCanvas(canvas);
+    } catch {
+      /* ignore */
     }
   }
 
@@ -917,9 +1120,23 @@ export class CanvasManager {
         /* ignore */
       }
     }
+    if (state.groupRenameTarget && state.groupRenameHandler) {
+      try {
+        state.groupRenameTarget.removeEventListener('dblclick', state.groupRenameHandler, true);
+      } catch {
+        /* ignore */
+      }
+    }
     if (state.origAddEdge) {
       try {
         canvas.addEdge = state.origAddEdge;
+      } catch {
+        /* ignore */
+      }
+    }
+    if (state.origCreateGroupNode) {
+      try {
+        canvas.createGroupNode = state.origCreateGroupNode as unknown as CanvasLike['createGroupNode'];
       } catch {
         /* ignore */
       }
@@ -1317,6 +1534,137 @@ export class CanvasManager {
     try {
       const result = executeAlignAction(canvas, action);
       if (!result.ok && result.reason) new Notice(result.reason);
+    } catch (err) {
+      this.reportError(err);
+    }
+  }
+
+  /* ----------------------- 双击分组边框重命名 ----------------------- */
+
+  /**
+   * 双击分组外框轮廓时直接进入原生分组命名编辑。
+   * 未选中的分组原生 pointer-events 为 none，选中的分组边框又铺有缩放 / 连线热区，
+   * 因此不能只凭 event.target，需要按分组屏幕矩形做几何命中，再在捕获阶段拦住原生双击。
+   */
+  private handleGroupFrameDoubleClick(canvas: CanvasLike, ev: MouseEvent): void {
+    if (this.plugin.settings.enableGroupFrameRename === false) return;
+    if (ev.defaultPrevented || ev.button !== 0) return;
+    if (canvas.readonly || canvas.isDragging || canvas.isHoldingSpace) return;
+    if (!Number.isFinite(ev.clientX) || !Number.isFinite(ev.clientY)) return;
+    const target = ev.target as Node | null;
+    if (!target) return;
+    const el = (target.nodeType === 1 ? target : target.parentElement) as Element | null;
+    if (!el || !canvas.wrapperEl.contains(el)) return;
+    const group = this.findGroupFrameRenameTarget(canvas, el, ev.clientX, ev.clientY);
+    if (!group) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    ev.stopImmediatePropagation();
+    this.beginGroupFrameRename(canvas, group);
+  }
+
+  /** 判断指针位置属于哪个分组的外框；卡片、名称文字与其它控件不参与命中。 */
+  private findGroupFrameRenameTarget(
+    canvas: CanvasLike,
+    el: Element,
+    clientX: number,
+    clientY: number,
+  ): CanvasNodeLike | null {
+    // 双击已有名称文字：交给原生标签编辑 / 选词，不重新全选。
+    if (el.closest('.canvas-group-label, .canvas-subgroup-label')) return null;
+    if (
+      el.closest(
+        '.canvas-card-menu, .canvas-controls, .canvas-menu-container, .canvas-menu, ' +
+          '.canvas-path-label-wrapper, button, input, textarea, select, a, ' +
+          '[contenteditable="true"], [contenteditable=""]',
+      )
+    ) {
+      return null;
+    }
+
+    // 选中的分组自身可接收指针事件：只认这个分组的节点 DOM。
+    const ownerEl = el.closest('.canvas-node-group');
+    if (ownerEl) {
+      for (const node of canvas.nodes.values()) {
+        if (node.nodeEl !== ownerEl || !isGroupNode(node)) continue;
+        return this.groupFrameHitDistance(node.nodeEl, clientX, clientY) === null ? null : node;
+      }
+      return null;
+    }
+
+    // 边框上的原生缩放条 / 连线热区位于交互层，层目标必须恰好是分组节点。
+    if (el.closest('.canvas-node-resizer')) {
+      const layerTarget = canvas.nodeInteractionLayer?.target;
+      if (
+        !layerTarget ||
+        canvas.nodes.get(layerTarget.id) !== layerTarget ||
+        !isGroupNode(layerTarget) ||
+        !layerTarget.nodeEl?.isConnected
+      ) {
+        return null;
+      }
+      return this.groupFrameHitDistance(layerTarget.nodeEl, clientX, clientY) === null
+        ? null
+        : layerTarget;
+    }
+
+    // 未选中的分组轮廓由画布空白层收到事件：按屏幕几何找到最近的分组外框。
+    if (el !== canvas.wrapperEl && el !== canvas.canvasEl) return null;
+    let best: { node: CanvasNodeLike; distance: number; zIndex: number } | null = null;
+    for (const node of canvas.nodes.values()) {
+      if (canvas.nodes.get(node.id) !== node || !isGroupNode(node)) continue;
+      const host = node.nodeEl;
+      if (!host?.isConnected) continue;
+      const distance = this.groupFrameHitDistance(host, clientX, clientY);
+      if (distance === null) continue;
+      const zIndex = Number.parseFloat(host.style.zIndex) || 0;
+      if (
+        !best ||
+        distance < best.distance - 1e-6 ||
+        (Math.abs(distance - best.distance) <= 1e-6 && zIndex > best.zIndex)
+      ) {
+        best = { node, distance, zIndex };
+      }
+    }
+    return best?.node ?? null;
+  }
+
+  /**
+   * 点到分组屏幕矩形的边缘距离（px）；不在边框容差范围内返回 null。
+   * 矩形内按到最近边的距离计，矩形外按到矩形轮廓的欧氏距离计。
+   */
+  private groupFrameHitDistance(host: HTMLElement, clientX: number, clientY: number): number | null {
+    const rect = host.getBoundingClientRect();
+    if (!(rect.width > 0 && rect.height > 0)) return null;
+    const insideX = clientX >= rect.left && clientX <= rect.right;
+    const insideY = clientY >= rect.top && clientY <= rect.bottom;
+    if (insideX && insideY) {
+      const distance = Math.min(
+        clientX - rect.left,
+        rect.right - clientX,
+        clientY - rect.top,
+        rect.bottom - clientY,
+      );
+      return distance <= GROUP_FRAME_RENAME_INSIDE_TOLERANCE_PX ? distance : null;
+    }
+    const outsideX =
+      clientX < rect.left ? rect.left - clientX : clientX > rect.right ? clientX - rect.right : 0;
+    const outsideY =
+      clientY < rect.top ? rect.top - clientY : clientY > rect.bottom ? clientY - rect.bottom : 0;
+    const distance = Math.hypot(outsideX, outsideY);
+    return distance <= GROUP_FRAME_RENAME_OUTSIDE_TOLERANCE_PX ? distance : null;
+  }
+
+  /** 进入分组原生命名编辑：自动选中、必要时缩放到位、显示并聚焦标签且全选旧名称。 */
+  private beginGroupFrameRename(canvas: CanvasLike, group: CanvasNodeLike): void {
+    try {
+      if (typeof group.startEditing === 'function') {
+        group.startEditing();
+      } else {
+        canvas.selectOnly?.(group);
+        group.focusLabel?.();
+      }
+      canvas.requestFrame?.();
     } catch (err) {
       this.reportError(err);
     }
@@ -1760,6 +2108,8 @@ export class CanvasManager {
     entry.el.style.transform = `translate(${group.x}px, ${group.y}px)`;
     entry.el.style.width = `${group.width}px`;
     entry.el.style.height = `${group.height}px`;
+    if (group.color) entry.el.style.setProperty('--ce-domain-title-color', group.color);
+    else entry.el.style.removeProperty('--ce-domain-title-color');
     if (entry.fit === null) entry.el.style.removeProperty('--ce-domain-fit-size');
     else entry.el.style.setProperty('--ce-domain-fit-size', `${entry.fit}px`);
     return entry;
@@ -1816,21 +2166,135 @@ export class CanvasManager {
     );
   }
 
+  /**
+   * 读取分组实际用于原生边框与标签的颜色，让大标题跟随分组颜色。
+   * 优先取原生节点上已解析的 --canvas-color（预设色号会随主题换算成真实颜色）；
+   * 未设色返回 null，由 CSS 回退到主题默认文字色。
+   */
+  private readDomainGroupColor(node: CanvasNodeLike): string | null {
+    let raw = '';
+    try {
+      const value = node.getData().color;
+      if (typeof value === 'string') raw = value.trim();
+    } catch {
+      /* ignore */
+    }
+    if (!raw && typeof node.color === 'string') raw = node.color.trim();
+    if (!raw) return null;
+    const host = node.nodeEl;
+    const view = host?.ownerDocument?.defaultView;
+    if (host && view) {
+      try {
+        const resolved = view.getComputedStyle(host).getPropertyValue('--canvas-color').trim();
+        if (resolved) return resolved;
+      } catch {
+        /* ignore */
+      }
+    }
+    return raw.startsWith('#') ? raw : null;
+  }
+
+  /**
+   * 领域模式只按分组归属决定连线去留，与颜色、标签完全无关：
+   * - 两端节点都被隐藏，且同属于某个分组（含共同的隐藏外层分组）：这是分组内部的连线，收起线身、箭头与标签；
+   * - 两端节点虽都被隐藏，但分属不同分组：这是跨分组关系，保留；
+   * - 至少一端节点仍然可见：保留它的线身、箭头与已有标签。
+   */
+  private markDomainKeptEdges(
+    canvas: CanvasLike,
+    hiddenNodeGroups: ReadonlyMap<string, ReadonlySet<string>>,
+  ): void {
+    try {
+      for (const edge of canvas.edges.values()) {
+        const fromId = edge.from?.node?.id;
+        const toId = edge.to?.node?.id;
+        const fromGroups = fromId ? hiddenNodeGroups.get(fromId) : undefined;
+        const toGroups = toId ? hiddenNodeGroups.get(toId) : undefined;
+        // 两端都被隐藏，且共同属于至少一个分组（自身分组或共同的嵌套外层），才算分组内部连线。
+        // 两个互不包含的分组之间的连线没有共同分组，属于跨分组关系，仍保留。
+        let hide = false;
+        if (fromGroups && toGroups) {
+          for (const groupId of fromGroups) {
+            if (toGroups.has(groupId)) {
+              hide = true;
+              break;
+            }
+          }
+        }
+        for (const el of edgeDisplayElements(edge)) {
+          el?.classList.toggle(DOMAIN_KEPT_EDGE_CLASS, !hide);
+        }
+      }
+    } catch {
+      /* 单条连线的原生 DOM 缺失不应影响领域模式其余部分 */
+    }
+  }
+
   /** 移除标题浮层、原生节点上的领域模式类名与缩放变量，恢复完全原生的显示。 */
   private cleanupDomainMarkup(canvas: CanvasLike, state: CanvasState): void {
-    if (!state.domainActive && !state.domainLayer) return;
+    if (!state.domainActive && !state.domainLayer && state.domainReleaseTimer == null) return;
+    if (state.domainReleaseTimer != null) {
+      window.clearTimeout(state.domainReleaseTimer);
+      state.domainReleaseTimer = null;
+    }
     state.domainLayer?.remove();
     state.domainLayer = null;
     state.domainTitles?.clear();
     state.domainActive = false;
-    canvas.wrapperEl?.classList.remove('ce-domain-active', 'ce-domain-hide-native-labels');
+    canvas.wrapperEl?.classList.remove(
+      'ce-domain-active',
+      'ce-domain-hide-native-labels',
+      'ce-domain-animating',
+      'ce-domain-coexist-active',
+    );
+    canvas.wrapperEl?.style.removeProperty('--ce-domain-fade-duration');
+    canvas.wrapperEl?.style.removeProperty('--ce-domain-coexist-title-opacity');
+    canvas.wrapperEl?.style.removeProperty('--ce-domain-coexist-content-opacity');
     try {
       for (const node of canvas.nodes.values()) {
-        node.nodeEl?.classList.remove('ce-domain-managed', 'ce-domain-content-hidden');
+        node.nodeEl?.classList.remove(
+          'ce-domain-managed',
+          'ce-domain-content-hidden',
+          DOMAIN_COEXIST_CONTENT_CLASS,
+        );
+      }
+      for (const edge of canvas.edges.values()) {
+        for (const el of edgeDisplayElements(edge)) {
+          el?.classList.remove(DOMAIN_KEPT_EDGE_CLASS, DOMAIN_COEXIST_CONTENT_CLASS);
+        }
       }
     } catch {
       /* ignore */
     }
+  }
+
+  /**
+   * 开始退出领域模式：立即撤下目标状态，让标题从当前透明度淡向 0%、内容与内部连线淡回 100%。
+   * 浮层与记录类保留到淡化结束再清理，期间若重新进入可直接从当前透明度接续。
+   */
+  private releaseDomainMode(canvas: CanvasLike, state: CanvasState): void {
+    if (this.plugin.settings.domainModeAnimateFade === false) {
+      this.cleanupDomainMarkup(canvas, state);
+      return;
+    }
+    if (state.domainReleaseTimer != null) return;
+    const wrapper = canvas.wrapperEl;
+    if (!wrapper) {
+      this.cleanupDomainMarkup(canvas, state);
+      return;
+    }
+    state.domainActive = false;
+    wrapper.classList.remove('ce-domain-active', 'ce-domain-hide-native-labels');
+    if (state.domainTitles) {
+      for (const entry of state.domainTitles.values()) entry.el.classList.remove('is-visible');
+    }
+    const win = wrapper.ownerDocument?.defaultView ?? window;
+    state.domainReleaseTimer = win.setTimeout(() => {
+      if (this.states.get(canvas) !== state) return;
+      state.domainReleaseTimer = null;
+      if (state.domainActive) return;
+      this.cleanupDomainMarkup(canvas, state);
+    }, DOMAIN_MODE_FADE_DURATION_MS);
   }
 
   /** 重新测量分组标题的适配字号：主题、字体或样式表在挂载后变化时调用。 */
@@ -1866,7 +2330,12 @@ export class CanvasManager {
         win.clearInterval(timer);
         return;
       }
-      if (!canvas.wrapperEl?.classList.contains('ce-domain-active')) return;
+      if (
+        !canvas.wrapperEl?.classList.contains('ce-domain-active') &&
+        !canvas.wrapperEl?.classList.contains('ce-domain-coexist-active')
+      ) {
+        return;
+      }
       try {
         manager.syncDomainMode(canvas);
       } catch (err) {
@@ -1903,17 +2372,33 @@ export class CanvasManager {
     const wrapper = canvas.wrapperEl;
     if (!state || !wrapper) return;
     const settings = this.plugin.settings;
+    if (normalizeDomainModeDisplay(settings.domainModeDisplay) === 'coexist') {
+      this.syncDomainCoexistMode(canvas, state, wrapper);
+      return;
+    }
+    // 从实验模式切回原有模式：立即清掉实验标记，再按原有逻辑重新进入。
+    if (wrapper.classList.contains('ce-domain-coexist-active')) {
+      this.cleanupDomainMarkup(canvas, state);
+    }
     const scale = this.getRenderedScale(canvas);
     const threshold = normalizeDomainModeThreshold(settings.domainModeThreshold) / 100;
     const active =
       !!settings.enableDomainMode && scale !== null && scale <= threshold + 1e-9;
     if (!active || scale === null) {
-      this.cleanupDomainMarkup(canvas, state);
       this.stopDomainWatch(canvas);
+      if (state.domainActive || state.domainLayer) this.releaseDomainMode(canvas, state);
       return;
     }
 
-    wrapper.classList.add('ce-domain-active');
+    const wasActive = state.domainActive === true;
+    if (state.domainReleaseTimer != null) {
+      window.clearTimeout(state.domainReleaseTimer);
+      state.domainReleaseTimer = null;
+    }
+    const fadeDuration =
+      settings.domainModeAnimateFade === false ? 0 : DOMAIN_MODE_FADE_DURATION_MS;
+    wrapper.style.setProperty('--ce-domain-fade-duration', `${fadeDuration}ms`);
+    wrapper.classList.add('ce-domain-animating', 'ce-domain-active');
     wrapper.classList.toggle(
       'ce-domain-hide-native-labels',
       settings.domainModeKeepNativeLabels === false,
@@ -1941,6 +2426,7 @@ export class CanvasManager {
         width,
         height,
         area: width * height,
+        color: settings.domainModeFollowGroupColor !== false ? this.readDomainGroupColor(node) : null,
         parent: null,
         children: [],
         depth: 0,
@@ -1948,9 +2434,10 @@ export class CanvasManager {
     }
     const roots = buildDomainGroupTree(groups);
     const labeledIds = new Set(groups.map((group) => group.id));
+    const hiddenNodeGroups = new Map<string, Set<string>>();
 
     // 标记有标题的分组用于居中标题；是否同时保留原生彩色左上角标签由设置决定。
-    // 最外层领域内的普通卡片内容暂时隐藏，只保留结构区域。
+    // 最外层领域内的普通卡片内容暂时隐藏，只保留结构区域；记录其 ID 供连线端判定。
     for (const node of canvas.nodes.values()) {
       const host = node.nodeEl;
       if (!host) continue;
@@ -1967,8 +2454,17 @@ export class CanvasManager {
           }
         }
         host.classList.toggle('ce-domain-content-hidden', inside);
+        if (inside) {
+          // 记录包含该节点的全部已命名分组；嵌套时同时保留最内层与共同外层成员关系。
+          const memberships = new Set<string>();
+          for (const group of groups) {
+            if (this.nodeInsideDomainGroup(node, group)) memberships.add(group.id);
+          }
+          if (memberships.size > 0) hiddenNodeGroups.set(node.id, memberships);
+        }
       }
     }
+    this.markDomainKeptEdges(canvas, hiddenNodeGroups);
 
     const titles: Map<string, DomainTitleEntry> =
       state.domainTitles ?? (state.domainTitles = new Map<string, DomainTitleEntry>());
@@ -1977,10 +2473,11 @@ export class CanvasManager {
       entry.el.remove();
       titles.delete(id);
     }
-    for (const group of groups) {
-      const entry = this.ensureDomainTitle(layer, state, group);
-      entry.el.classList.add('is-visible');
-    }
+    const knownTitleCount = titles.size;
+    for (const group of groups) this.ensureDomainTitle(layer, state, group);
+    // 首次进入或正在淡出时重新进入：先让新标题以 opacity:0 完成一次样式计算，再加 is-visible 触发淡入。
+    if (!wasActive || titles.size > knownTitleCount) void layer.offsetWidth;
+    for (const group of groups) titles.get(group.id)?.el.classList.add('is-visible');
     // 同一个缩放阈值统一控制全部层级：进入领域模式后，外层与所有嵌套内层分组的大标题同时显示。
     for (const group of groups) {
       const entry = titles.get(group.id);
@@ -1990,6 +2487,153 @@ export class CanvasManager {
   }
 
   /* ----------------------- 左下角缩放倍率 ----------------------- */
+
+  /**
+   * 共存渐显（实验模式）：与原有 syncDomainMode 完全分开，不改动原有模式的隐藏逻辑。
+   * - 缩放不高于阈值：居中标题 100%，分组内容（卡片、内部连线及标签）保持设置的起始透明度；
+   * - 从阈值放大到 100%：按缩放进度连续插值，标题 100% → 0%，内容起始透明度 → 100%；
+   * - 达到 100% 或关闭 / 切回原有模式：立即清理所有实验标记，恢复原生画布；
+   * - 往回缩小：同一公式自动反向；全部为只读样式与浮层，不写入任何白板数据。
+   */
+  private syncDomainCoexistMode(
+    canvas: CanvasLike,
+    state: CanvasState,
+    wrapper: HTMLElement,
+  ): void {
+    const settings = this.plugin.settings;
+    const scale = this.getRenderedScale(canvas);
+    const threshold = normalizeDomainModeThreshold(settings.domainModeThreshold) / 100;
+    const active = !!settings.enableDomainMode && scale !== null && scale < 1 - 1e-9;
+    if (!active || scale === null) {
+      this.stopDomainWatch(canvas);
+      if (
+        state.domainActive ||
+        state.domainLayer ||
+        wrapper.classList.contains('ce-domain-coexist-active')
+      ) {
+        this.cleanupDomainMarkup(canvas, state);
+      }
+      return;
+    }
+
+    // 从原有模式（含其退出淡化）切到实验模式时，先完整清除原有模式的隐藏 / 过渡状态。
+    if (wrapper.classList.contains('ce-domain-active') || state.domainReleaseTimer != null) {
+      this.cleanupDomainMarkup(canvas, state);
+    }
+
+    const startOpacity = normalizeDomainModeCoexistOpacity(settings.domainModeCoexistOpacity) / 100;
+    const fadeSpan = 1 - threshold;
+    const progress =
+      fadeSpan > 1e-6 ? Math.min(1, Math.max(0, (scale - threshold) / fadeSpan)) : 0;
+    const titleOpacity = 1 - progress;
+    const contentOpacity = startOpacity + (1 - startOpacity) * progress;
+    wrapper.style.setProperty('--ce-domain-coexist-title-opacity', titleOpacity.toFixed(4));
+    wrapper.style.setProperty('--ce-domain-coexist-content-opacity', contentOpacity.toFixed(4));
+    wrapper.classList.remove('ce-domain-active', 'ce-domain-animating');
+    wrapper.classList.add('ce-domain-coexist-active');
+    wrapper.classList.toggle(
+      'ce-domain-hide-native-labels',
+      settings.domainModeKeepNativeLabels === false,
+    );
+    state.domainActive = true;
+    this.startDomainWatch(canvas);
+
+    const layer = this.ensureDomainLayer(canvas, state);
+    const maxFont = normalizeDomainModeMaxFont(settings.domainModeMaxFontSize);
+    const desired = maxFont / scale;
+    layer.style.setProperty('--ce-domain-desired-font', `${desired.toFixed(2)}px`);
+
+    const groups: DomainGroupNode[] = [];
+    for (const node of canvas.nodes.values()) {
+      if (!isGroupNode(node)) continue;
+      const label = readDomainGroupLabel(node);
+      if (!label) continue;
+      const width = Math.max(0, Number(node.width) || 0);
+      const height = Math.max(0, Number(node.height) || 0);
+      if (!(width > 0 && height > 0)) continue;
+      groups.push({
+        id: node.id,
+        label,
+        x: node.x,
+        y: node.y,
+        width,
+        height,
+        area: width * height,
+        color: settings.domainModeFollowGroupColor !== false ? this.readDomainGroupColor(node) : null,
+        parent: null,
+        children: [],
+        depth: 0,
+      });
+    }
+    const roots = buildDomainGroupTree(groups);
+    const labeledIds = new Set(groups.map((group) => group.id));
+
+    // 分组内的普通卡片保留可见与可交互，只加透明度标记；记录所属分组供内部连线判定。
+    const fadedNodeGroups = new Map<string, Set<string>>();
+    for (const node of canvas.nodes.values()) {
+      const host = node.nodeEl;
+      if (!host) continue;
+      if (isGroupNode(node)) {
+        host.classList.remove('ce-domain-content-hidden', DOMAIN_COEXIST_CONTENT_CLASS);
+        host.classList.toggle('ce-domain-managed', labeledIds.has(node.id));
+        continue;
+      }
+      host.classList.remove('ce-domain-managed', 'ce-domain-content-hidden');
+      let inside = false;
+      for (const root of roots) {
+        if (this.nodeInsideDomainGroup(node, root)) {
+          inside = true;
+          break;
+        }
+      }
+      host.classList.toggle(DOMAIN_COEXIST_CONTENT_CLASS, inside);
+      if (inside) {
+        const memberships = new Set<string>();
+        for (const group of groups) {
+          if (this.nodeInsideDomainGroup(node, group)) memberships.add(group.id);
+        }
+        if (memberships.size > 0) fadedNodeGroups.set(node.id, memberships);
+      }
+    }
+
+    // 只有两端节点同属至少一个已命名分组的内部连线 / 标签跟随内容渐变；跨分组与外部连线保持原生。
+    try {
+      for (const edge of canvas.edges.values()) {
+        const fromGroups = fadedNodeGroups.get(edge.from?.node?.id ?? '');
+        const toGroups = fadedNodeGroups.get(edge.to?.node?.id ?? '');
+        let internal = false;
+        if (fromGroups && toGroups) {
+          for (const groupId of fromGroups) {
+            if (toGroups.has(groupId)) {
+              internal = true;
+              break;
+            }
+          }
+        }
+        for (const el of edgeDisplayElements(edge)) {
+          if (!el) continue;
+          el.classList.remove(DOMAIN_KEPT_EDGE_CLASS);
+          el.classList.toggle(DOMAIN_COEXIST_CONTENT_CLASS, internal);
+        }
+      }
+    } catch {
+      /* 单条连线的原生 DOM 缺失不应影响实验模式其余部分 */
+    }
+
+    const titles: Map<string, DomainTitleEntry> =
+      state.domainTitles ?? (state.domainTitles = new Map<string, DomainTitleEntry>());
+    for (const [id, entry] of Array.from(titles.entries())) {
+      if (labeledIds.has(id)) continue;
+      entry.el.remove();
+      titles.delete(id);
+    }
+    for (const group of groups) this.ensureDomainTitle(layer, state, group);
+    for (const group of groups) {
+      const entry = titles.get(group.id);
+      if (!entry) continue;
+      if (entry.fit === null) this.measureDomainTitleFit(entry);
+    }
+  }
 
   /**
    * 原生缩放动画在 requestFrame 的下一帧回调里才写入最终缩放值，
@@ -2782,8 +3426,9 @@ export class CanvasManager {
   /* ----------------------------- 交互操作 ----------------------------- */
 
   /**
-   * 与原生右键菜单的「创建分组」一致：
-   * 取所选内容包围盒的并集，四周各扩 40px，再交给原生 createGroupNode。
+   * 取所选内容包围盒的并集，四周留出当前分组留白（自定义开启时取设置值，
+   * 否则为插件默认 40px），再交给原生 createGroupNode；开启自定义留白时，
+   * 原生右键菜单的手动「创建分组」也经包装器改成同一留白值。
    * 原生方法负责生成 id、置底、保存/撤销历史、选中新分组并聚焦标签以直接命名。
    */
   groupSelection(canvas: CanvasLike): boolean {
@@ -2797,62 +3442,19 @@ export class CanvasManager {
       new Notice('请先选择要分组的节点');
       return false;
     }
-
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    let measured = 0;
-    for (const el of selection) {
-      // 只接受当前画布仍有效的选中项，忽略残留/占位对象。
-      if (isNode(el)) {
-        if (canvas.nodes.get(el.id) !== el) continue;
-      } else if (isEdge(el)) {
-        if (canvas.edges.get(el.id) !== el) continue;
-      } else {
-        continue;
-      }
-      let box: CanvasBounds | undefined;
-      try {
-        box = typeof el.getBBox === 'function' ? el.getBBox() : undefined;
-      } catch {
-        box = undefined;
-      }
-      if (!box && isNode(el)) {
-        box = {
-          minX: el.x,
-          minY: el.y,
-          maxX: el.x + el.width,
-          maxY: el.y + el.height,
-        };
-      }
-      if (!box) continue;
-      const { minX: x1, minY: y1, maxX: x2, maxY: y2 } = box;
-      if (![x1, y1, x2, y2].every((v) => typeof v === 'number' && Number.isFinite(v))) continue;
-      minX = Math.min(minX, x1);
-      minY = Math.min(minY, y1);
-      maxX = Math.max(maxX, x2);
-      maxY = Math.max(maxY, y2);
-      measured++;
-    }
-    if (!measured) {
-      new Notice('所选内容无法创建分组');
-      return false;
-    }
     if (typeof canvas.createGroupNode !== 'function') {
       new Notice('当前 Obsidian 版本不支持创建分组');
       return false;
     }
-
-    const padding = 40;
-    const rect = {
-      x: minX - padding,
-      y: minY - padding,
-      width: maxX - minX + padding * 2,
-      height: maxY - minY + padding * 2,
-    };
+    const rect = this.measureGroupSelectionRect(canvas, this.resolveGroupPadding());
+    if (!rect) {
+      new Notice('所选内容无法创建分组');
+      return false;
+    }
     try {
-      const group = canvas.createGroupNode({ pos: rect, size: rect });
+      const options = { pos: rect, size: rect };
+      this.pluginGroupOptions.add(options);
+      const group = canvas.createGroupNode(options);
       if (!group) {
         new Notice('创建分组失败');
         return false;

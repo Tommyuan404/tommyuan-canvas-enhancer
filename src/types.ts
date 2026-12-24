@@ -16,6 +16,9 @@ export type EdgeLine = 'solid' | 'dashed' | 'flow' | 'wave';
 /** 设置页面语言：auto 跟随 Obsidian，其余为手动指定 */
 export type SettingsLanguage = 'auto' | 'zh' | 'en';
 
+/** 领域模式的显示方式：原有“大标题独显”或实验性“标题与内容共存渐显”。 */
+export type DomainModeDisplay = 'original' | 'coexist';
+
 /** 本插件追加到白板浮动工具栏的按钮标识（原生按钮不参与排序）。 */
 export type ToolbarActionId =
   | 'groupLock'
@@ -80,6 +83,14 @@ export interface CanvasEnhancerSettings {
   enableTidy: boolean;
   /** 在白板内按 Ctrl/Cmd + G 将所选内容创建为原生分组 */
   enableQuickGroup: boolean;
+  /** 新建分组时是否使用下方自定义的统一留白数值（键盘快速分组与手动创建共用，默认 true） */
+  enableCustomGroupPadding: boolean;
+  /** 新建分组时，所选内容包围盒四周留出的画布距离（px，0–200，默认 40） */
+  groupPadding: number;
+  /** 新建分组时名称保持完全空白，不预填原生「未命名组」（默认 true） */
+  enableBlankGroupName: boolean;
+  /** 双击分组边框即可进入原生分组命名编辑（默认 true） */
+  enableGroupFrameRename: boolean;
   /** 在选中单个文本节点时提供拆分节点功能 */
   enableSplitNode: boolean;
   /** 在选中多个文本节点时提供合并节点功能 */
@@ -99,10 +110,18 @@ export interface CanvasEnhancerSettings {
   enableZoomIndicator: boolean;
   /** 领域模式：缩远时把原生分组标题居中显示在各自范围中央，放大后恢复原生画布 */
   enableDomainMode: boolean;
+  /** 领域模式显示方式：original 保持原有行为；coexist 为共存渐显实验模式 */
+  domainModeDisplay: DomainModeDisplay;
+  /** 共存渐显模式下，缩到阈值及更远时分组内容的起始透明度（百分比，10–100，默认 50） */
+  domainModeCoexistOpacity: number;
   /** 进入领域模式的缩放阈值（百分比，1–100）：当前缩放不高于该值时切换 */
   domainModeThreshold: number;
   /** 领域模式显示居中大标题时，是否同时保留原生彩色左上角分组标签（默认 true） */
   domainModeKeepNativeLabels: boolean;
+  /** 进入 / 退出领域模式时是否播放大标题与分组内容的交叉淡化动画（默认 false，需在设置中开启） */
+  domainModeAnimateFade: boolean;
+  /** 设色分组的居中大标题是否跟随该分组的原生颜色（默认 false；开启后跟随，关闭统一用主题默认文字色） */
+  domainModeFollowGroupColor: boolean;
   /** 分组大标题在屏幕上的目标字号上限（px），实际字号还会自动适配分组范围 */
   domainModeMaxFontSize: number;
   /** 高清导出 PNG 的仓库内目标文件夹；留空表示每次使用系统保存对话框 */
@@ -159,6 +178,12 @@ export interface CanvasNodeLike {
   getData(): CanvasRecord;
   setData(data: CanvasRecord): void;
   setText?(text: string): void;
+  /** 原生分组节点：更新标签并标记为待保存 */
+  setLabel?(label: string): void;
+  /** 原生分组节点：显示标签元素、设为可编辑并聚焦 */
+  focusLabel?(): void;
+  /** 原生分组节点：结束标签编辑并把输入内容写回标签 */
+  blurLabel?(): void;
   moveTo(pos: { x: number; y: number }): void;
   moveAndResize?(rect: { x: number; y: number; width: number; height: number }): void;
   attach?(): void;

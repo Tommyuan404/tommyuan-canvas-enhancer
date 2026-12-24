@@ -5,15 +5,26 @@ import { CanvasEnhancerSettings, ToolbarActionId } from './types';
 import { DEFAULT_CUSTOM_COLORS, parseColorList } from './utils/colors';
 import { ALIGN_ACTIONS, normalizeShortcutSequence } from './canvas/align';
 import {
+  DOMAIN_MODE_DEFAULT_COEXIST_OPACITY,
   DOMAIN_MODE_DEFAULT_MAX_FONT,
   DOMAIN_MODE_DEFAULT_THRESHOLD,
+  DOMAIN_MODE_MAX_COEXIST_OPACITY,
   DOMAIN_MODE_MAX_MAX_FONT,
   DOMAIN_MODE_MAX_THRESHOLD,
+  DOMAIN_MODE_MIN_COEXIST_OPACITY,
   DOMAIN_MODE_MIN_MAX_FONT,
   DOMAIN_MODE_MIN_THRESHOLD,
+  normalizeDomainModeCoexistOpacity,
+  normalizeDomainModeDisplay,
   normalizeDomainModeMaxFont,
   normalizeDomainModeThreshold,
 } from './canvas/domain-mode';
+import {
+  DEFAULT_GROUP_PADDING,
+  MAX_GROUP_PADDING,
+  MIN_GROUP_PADDING,
+  normalizeGroupPadding,
+} from './canvas/group-padding';
 import { normalizeExportFolder } from './features/high-res-export';
 import {
   DEFAULT_TOOLBAR_ORDER,
@@ -47,6 +58,10 @@ export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   enableSelectConnected: true,
   enableTidy: true,
   enableQuickGroup: true,
+  enableCustomGroupPadding: true,
+  groupPadding: DEFAULT_GROUP_PADDING,
+  enableBlankGroupName: true,
+  enableGroupFrameRename: true,
   enableSplitNode: true,
   enableMergeNode: true,
   enableGroupLock: true,
@@ -57,8 +72,12 @@ export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   enableExtendedZoomOut: true,
   enableZoomIndicator: true,
   enableDomainMode: true,
+  domainModeDisplay: 'original',
+  domainModeCoexistOpacity: DOMAIN_MODE_DEFAULT_COEXIST_OPACITY,
   domainModeThreshold: DOMAIN_MODE_DEFAULT_THRESHOLD,
   domainModeKeepNativeLabels: true,
+  domainModeAnimateFade: false,
+  domainModeFollowGroupColor: false,
   domainModeMaxFontSize: DOMAIN_MODE_DEFAULT_MAX_FONT,
   hdExportFolder: '',
   hdExportFileName: 'Pasted image {yyyyMMddHHmmss}',
@@ -385,6 +404,76 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName(t.customGroupPadding.name)
+      .setDesc(t.customGroupPadding.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.enableCustomGroupPadding !== false).onChange(async (value) => {
+          settings.enableCustomGroupPadding = value;
+          await save();
+        }),
+      );
+
+    let groupPaddingSlider: SliderComponent | null = null;
+    let groupPaddingNumberInput: HTMLInputElement | null = null;
+    const groupPaddingSetting = new Setting(containerEl)
+      .setName(t.groupPadding.name)
+      .setDesc(t.groupPadding.desc)
+      .addSlider((slider) => {
+        groupPaddingSlider = slider;
+        slider
+          .setLimits(MIN_GROUP_PADDING, MAX_GROUP_PADDING, 1)
+          .setValue(normalizeGroupPadding(settings.groupPadding))
+          .onChange(async (value) => {
+            settings.groupPadding = normalizeGroupPadding(value);
+            if (groupPaddingNumberInput) {
+              groupPaddingNumberInput.value = String(settings.groupPadding);
+            }
+            await save();
+          });
+      })
+      .addText((text) => {
+        groupPaddingNumberInput = text.inputEl;
+        bindDomainNumberInput({
+          inputEl: text.inputEl,
+          min: MIN_GROUP_PADDING,
+          max: MAX_GROUP_PADDING,
+          ariaLabel: t.groupPadding.name,
+          getSlider: () => groupPaddingSlider,
+          getValue: () => settings.groupPadding,
+          setValue: (value) => {
+            settings.groupPadding = value;
+          },
+          normalize: normalizeGroupPadding,
+          save,
+        });
+      });
+    groupPaddingSetting.controlEl.addClass('ce-domain-setting-control');
+    groupPaddingSetting.controlEl.createSpan({
+      cls: 'ce-domain-setting-unit',
+      text: 'px',
+    });
+
+    new Setting(containerEl)
+      .setName(t.blankGroupName.name)
+      .setDesc(t.blankGroupName.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.enableBlankGroupName !== false).onChange(async (value) => {
+          settings.enableBlankGroupName = value;
+          await save();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName(t.groupFrameRename.name)
+      .setDesc(t.groupFrameRename.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.enableGroupFrameRename !== false).onChange(async (value) => {
+          settings.enableGroupFrameRename = value;
+          await save();
+        }),
+      );
+
+    new Setting(containerEl)
       .setName(t.splitNode.name)
       .setDesc(t.splitNode.desc)
       .addToggle((toggle) =>
@@ -573,6 +662,96 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName(t.domainModeDisplay.name)
+      .setDesc(t.domainModeDisplay.desc)
+      .addDropdown((dropdown) =>
+        dropdown
+          .addOption('original', t.domainModeDisplay.options.original)
+          .addOption('coexist', t.domainModeDisplay.options.coexist)
+          .setValue(normalizeDomainModeDisplay(settings.domainModeDisplay))
+          .onChange(async (value) => {
+            settings.domainModeDisplay = normalizeDomainModeDisplay(value);
+            await save();
+          }),
+      );
+
+    // 领域模式设置分组：使用普通标题小节而非彩色卡片。
+    // 显示顺序固定为：两种模式共用 → 仅模式A（大标题独显）生效 → 仅模式B（共存渐显）生效。
+    const addDomainModeGroup = (copy: { name: string; desc: string }): HTMLDivElement => {
+      const group = containerEl.createDiv({ cls: 'ce-domain-mode-group' });
+      new Setting(group).setName(copy.name).setHeading();
+      group.createEl('p', { cls: 'setting-item-description ce-domain-mode-group-desc', text: copy.desc });
+      return group;
+    };
+    const commonModeGroup = addDomainModeGroup(t.domainModeCommonGroup);
+    const modeAGroup = addDomainModeGroup(t.domainModeOriginalGroup);
+    const modeBGroup = addDomainModeGroup(t.domainModeCoexistGroup);
+
+    let coexistOpacitySlider: SliderComponent | null = null;
+    let coexistOpacityNumberInput: HTMLInputElement | null = null;
+    const coexistOpacitySetting = new Setting(modeBGroup)
+      .setName(t.domainModeCoexistOpacity.name)
+      .setDesc(t.domainModeCoexistOpacity.desc)
+      .addSlider((slider) => {
+        coexistOpacitySlider = slider;
+        slider
+          .setLimits(
+            DOMAIN_MODE_MIN_COEXIST_OPACITY,
+            DOMAIN_MODE_MAX_COEXIST_OPACITY,
+            1,
+          )
+          .setValue(normalizeDomainModeCoexistOpacity(settings.domainModeCoexistOpacity))
+          .onChange(async (value) => {
+            settings.domainModeCoexistOpacity = normalizeDomainModeCoexistOpacity(value);
+            if (coexistOpacityNumberInput) {
+              coexistOpacityNumberInput.value = String(settings.domainModeCoexistOpacity);
+            }
+            await save();
+          });
+      })
+      .addText((text) => {
+        coexistOpacityNumberInput = text.inputEl;
+        bindDomainNumberInput({
+          inputEl: text.inputEl,
+          min: DOMAIN_MODE_MIN_COEXIST_OPACITY,
+          max: DOMAIN_MODE_MAX_COEXIST_OPACITY,
+          ariaLabel: t.domainModeCoexistOpacity.name,
+          getSlider: () => coexistOpacitySlider,
+          getValue: () => settings.domainModeCoexistOpacity,
+          setValue: (value) => {
+            settings.domainModeCoexistOpacity = value;
+          },
+          normalize: normalizeDomainModeCoexistOpacity,
+          save,
+        });
+      });
+    coexistOpacitySetting.controlEl.addClass('ce-domain-setting-control');
+    coexistOpacitySetting.controlEl.createSpan({
+      cls: 'ce-domain-setting-unit',
+      text: '%',
+    });
+
+    new Setting(modeAGroup)
+      .setName(t.domainModeAnimateFade.name)
+      .setDesc(t.domainModeAnimateFade.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.domainModeAnimateFade !== false).onChange(async (value) => {
+          settings.domainModeAnimateFade = value;
+          await save();
+        }),
+      );
+
+    new Setting(commonModeGroup)
+      .setName(t.domainModeFollowGroupColor.name)
+      .setDesc(t.domainModeFollowGroupColor.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.domainModeFollowGroupColor !== false).onChange(async (value) => {
+          settings.domainModeFollowGroupColor = value;
+          await save();
+        }),
+      );
+
+    new Setting(commonModeGroup)
       .setName(t.domainModeKeepNativeLabels.name)
       .setDesc(t.domainModeKeepNativeLabels.desc)
       .addToggle((toggle) =>
@@ -584,7 +763,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
 
     let thresholdSlider: SliderComponent | null = null;
     let thresholdNumberInput: HTMLInputElement | null = null;
-    const thresholdSetting = new Setting(containerEl)
+    const thresholdSetting = new Setting(commonModeGroup)
       .setName(t.domainModeThreshold.name)
       .setDesc(t.domainModeThreshold.desc)
       .addSlider((slider) => {
@@ -624,7 +803,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
 
     let maxFontSlider: SliderComponent | null = null;
     let maxFontNumberInput: HTMLInputElement | null = null;
-    const maxFontSetting = new Setting(containerEl)
+    const maxFontSetting = new Setting(commonModeGroup)
       .setName(t.domainModeMaxFontSize.name)
       .setDesc(t.domainModeMaxFontSize.desc)
       .addSlider((slider) => {
