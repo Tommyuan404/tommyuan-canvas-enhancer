@@ -1,4 +1,5 @@
 import type { Scope, TFile } from 'obsidian';
+import type { HdExportQuality } from './features/high-res-export-plan';
 
 export type NodeShape =
   | 'default'
@@ -128,8 +129,12 @@ export interface CanvasEnhancerSettings {
   hdExportFolder: string;
   /** 高清导出 PNG 的文件名模板；不含 .png 扩展名 */
   hdExportFileName: string;
+  /** 超清导出质量：auto 自动追求最高倍率，超大选区自动分幅；其余为固定倍率 */
+  hdExportQuality: HdExportQuality;
   /** 从有颜色的节点拖出连线时继承节点颜色 */
   inheritEdgeColor: boolean;
+  /** 在空白处拖框时，除原生节点外也选中与框相碰的可见连线（默认 true） */
+  enableMarqueeSelectEdges: boolean;
   /** 选中节点后按住 Alt 点击画布空白处，将所选节点移动到点击位置 */
   enableAltClickMove: boolean;
   /** 从节点拖出连线或拖动已有连线端点时，扩大目标节点的吸附范围 */
@@ -207,6 +212,15 @@ export interface CanvasEdgeLike {
   lineEndGroupEl?: SVGElement | null;
   labelElement?: { wrapperEl?: HTMLElement | null } | null;
   path?: { interaction?: SVGPathElement | null; display?: SVGPathElement | null } | null;
+  /** 原生记录的贝塞尔控制点与路径（世界坐标）；用于精确框选碰撞。 */
+  bezier?: {
+    from?: { x: number; y: number };
+    to?: { x: number; y: number };
+    path?: string;
+  } | null;
+  /** 起止端点的箭头等标记对象；存在时进行端点命中扩展。 */
+  fromLineEnd?: { type?: string } | null;
+  toLineEnd?: { type?: string } | null;
   canvas: CanvasLike;
   getData(): CanvasRecord;
   setData(data: CanvasRecord): void;
@@ -267,6 +281,11 @@ export interface CanvasLike {
   onResize?(): void;
   deselectAll?(): void;
   select?(el: CanvasElement): void;
+  selectAll?(selection?: Set<CanvasElement>): unknown;
+  setDragging?(dragging: boolean): unknown;
+  /** 原生框选入口：在空白处按下左键后由原生拖拽框架回调。 */
+  handleDragToSelect?(ev: PointerEvent, additive: boolean, originalSelection: Set<CanvasElement>): unknown;
+  getIntersectingNodes?(bbox: CanvasBounds): CanvasNodeLike[];
   canvasRect?: DOMRect & { cx?: number; cy?: number };
   /** 原生 Canvas 内部方法：立即设置相机中心与 log2 缩放 */
   setViewport?(x: number, y: number, zoom: number): void;

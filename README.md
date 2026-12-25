@@ -17,7 +17,8 @@
 - **领域模式（缩远看分组结构，放大看内容）**：开启后（默认开启），缩小画布到设定阈值以内时，按 Obsidian 原生「创建分组」的标题阅读结构：所有有标题的分组——无论最外层还是任意嵌套内层——都在同一时刻以大字居中显示在各自范围的中央，同时暂时隐藏最外层分组内的卡片内容，以及两端节点都被隐藏且归属于同一个分组的内部连线与其标签，不再出现只连着同一分组内隐藏卡片的悬空线或内部注释。只要连线至少有一端仍连接着未分组、可见的节点——例如从外部总主题进入某个分组领域，或两个尚未收进分组的节点之间的连接——或者两端虽然都被隐藏却分属不同分组（例如跨越两个分组的连线），无论它是什么颜色、是否设色、有没有标签，线身、箭头和已有标签都会保留，方便看清不同主题、分组与支线之间的宏观关系；去留与颜色、标签无关，只看两端节点的分组归属与可见性。嵌套时，只要某个共同的外层分组同时包含两端节点，这条连线仍算该分组内部的连线；只有不存在任何同时包含两端的共同分组时，才算跨分组连线并保留。未命名分组不产生标题，普通文件／文本节点自身也不会成为领域标题。一个阈值统一控制全部层级：只要缩放不超过它，外层和内层大标题同时出现；放大超过它，全部一起收起并立即完全恢复原生画布，先前隐藏的内部连线与标签也随之恢复，没有单独的内层阈值或分段切换。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 领域模式** 中调节开关、“缩到多小开始显示大标题”（%）、是否同时显示原生左上角分组标题与“居中大标题最大有多大（像素）”。「同时显示原生分组左上角标题」默认开启：原生彩色小标签（包括外层与各层嵌套子分组）与居中大标题并存，方便辨认颜色和完整层级，代价是每个显示大标题的分组都会同时出现左上角小标签与中央大标题两个同名标题；关闭后只保留居中标题，左上角原生标签隐藏。所有居中大标题始终单行显示，不换行；标题太长或分组范围太小会自动缩小字号来放进分组内。设色分组的大标题会沿用对应分组自己的颜色——预设色与自定义色都取当前主题实际解析出的原生分组颜色；未设色分组保持主题默认文字色。进入或退出领域模式采用同一时长的交叉淡化：进入时居中大标题透明度从 0% 渐增到 100%，分组内的卡片内容、内部连线与注释从 100% 渐减到 0%，两边刚好交叉；退出时两者反向变化，快速来回缩放也会从当前透明度接续。领域模式设置里有两个独立开关：「模式A 大标题独显：交叉淡化动画（标题淡入、分组内容淡出）」和「大标题颜色跟随分组颜色」，默认均关闭，需要手动打开；打开动画后进入／退出才播放交叉淡化，关闭时即时切换；打开颜色跟随后设色大标题才使用分组原生颜色，关闭时所有大标题统一使用主题默认正文文字色。只改变显示，不改动任何分组、卡片或连线数据。
 - **领域模式 · 模式B 共存渐显（可随时切换模式A／模式B）**：领域模式设置里新增「领域模式显示方式」，两套实现都保留在插件中。选「模式A 大标题独显」时完全沿用之前的逻辑；选「模式B 共存渐显」时，缩到设定阈值及更远，居中大标题以 **100%** 显示，同时分组内的卡片、内部连线及标签仍以可调的起始透明度（默认 **50%**，范围 10%–100%）可见。从阈值逐渐放大到 100% 的过程中，大标题连续从 **100% 淡到 0%**，分组内容同时从起始透明度连续升到 **100%**，到 100% 缩放时完全恢复原生画布；往回缩小则平滑反向。内容起始透明度可在「模式B 共存渐显：内容起始透明度」中用滑块或右侧数字输入框调整，自动保存并即时生效。跨分组连线、分组外连线及外部卡片保持正常显示；原生左上角小标签继续由原有独立开关控制。模式B 完全跟随缩放实时插值，不使用模式A 的定时交叉淡化；只改显示，不改白板数据。设置页按作用范围以普通文字标题分组、不使用彩色卡片或徽标，顺序固定为：领域模式总开关 → 领域模式显示方式 → 两种模式共用（大标题颜色跟随、保留原生小标签、缩放阈值和最大字号）→ 仅模式A（大标题独显）生效（只含交叉淡化动画）→ 仅模式B（共存渐显）生效（只含内容起始透明度滑块与输入框）。两套专属设置始终可见、可预先调整，切换显示方式不会丢失或重置。
 - **白板内精确搜索**：在白板中按 `Ctrl+F` / `Cmd+F` 打开，默认按字面量匹配并统计数量，支持区分大小写、全词和正则表达式；可搜索卡片文字、Markdown 正文、连线标签、分组标签与链接，并在小地图和画布上标记命中位置。
-- **高清 PNG 导出**：将所选内容以最高 2 倍倍率导出为 PNG，超大选区会自动降低倍率；可指定仓库内保存文件夹及带日期、时间、白板名称占位符的文件名，不覆盖旧文件。
+- **超清 PNG 导出（自动分幅，无范围上限）**：选区放得进单张 PNG 时，在安全画布预算内自动追求最高清晰度，最高 **400%** 原生渲染；选区超大时不再报「所选范围太大」，也不再为了塞进一张图而把整板压成模糊缩略图，而是自动输出 **1 张完整全景总览 + 多张按内容自适应分幅的超清细节图**。每幅细节默认会尽量采用 150%–200%（至少原生 100%），只包围自己的内容，不浪费大片空白像素，也不会把卡片从中间切开。可在设置中固定 100%–400% 的导出倍率，进度提示可随时取消并清理半成品。支持指定仓库内保存文件夹及带日期、时间、白板名称占位符的文件名；单张同名自动编号，分幅保存在新建的专属子文件夹，均不覆盖旧图。
+- **框选连线（批量改色 / 删除）**：在空白处按住鼠标拖出选框时，除了原生节点，边框碰到或框住的可见连线也会被选中，不必再一根一根点击。按实际可见几何判断：弯曲连线用真实曲线而非外接矩形，波浪样式用可见波形，按实际线宽容错，并包含箭头与标签；Shift 框选沿用原生切换规则。选中后可像原生多选一样用浮动工具栏一次性改颜色或按 Delete 删除。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强 → 框选时同时选中碰到的连线** 中关闭。
 - **自定义对齐快捷键**：可自行设置按键序列，快速执行对齐、排列、分布和拉伸。
 - **插件工具栏按钮排序**：设置页顶部「界面语言」下方新增排序界面，可拖动行左侧手柄或点击上下箭头，仅调整本插件追加的按钮顺序，默认依次为「锁定／解锁分组、增强样式、翻转边方向、拆分节点、合并节点、高清导出 PNG」。顺序自动保存，重开或重载后仍保留，也可一键恢复默认；按钮仍按当前选择与功能开关自动显示或隐藏，Obsidian 原生按钮的位置和顺序完全不变。
 - **锁定分组成员**：选中分组后点击工具栏锁按钮，分组右上角会出现锁角标，按钮变为解锁图标。锁定的是组合关系而非位置：成员仍可单独移动，移动分组时锁定的成员会一起移动；多个分组重叠时，无论拖动哪一方，都不会把已受保护的成员误拉走。未锁定时仍可通过位置添加节点，锁定后新增节点不再自动纳入，解锁即恢复原生行为。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强 → 锁定分组成员** 中启用或停用；停用不会删除已有锁数据。锁定、解锁支持撤销 / 重做并随白板保存。
@@ -32,6 +33,33 @@
 ## 更新日志
 
 这里按本地发布日期记录每个日期新增的功能。
+
+### 2026-12-26 · v0.14.1
+
+#### 修复：只选中分组导出时仅剩下分组空框
+
+- **原因**：Obsidian 点选分组时原生 selection 通常只包含分组节点本身，分组里的卡片只是它的视觉成员，并不会自动进入 selection。旧导出器把“未在 selection 中”的节点全部隐藏，于是分组内的文字、图片等成员也被隐藏，最终只剩分组外框和标签。
+- **修复**：导出前把选区展开为「原生选中节点 + 每个选中分组的全部几何成员」。成员判定复用原生分组包含规则（完整位于分组边界内，含半像素边界容差）；嵌套子分组及其内部的卡片、文件节点、图片节点都会一起带入，同一节点只保留一次。分组内部两端都在选区内的连线照常保留；分组外的连线与卡片仍不会出现在单组导出中。
+- **不会反向带入**：只选中分组里的某张普通卡片时，仍只导出该卡片，不会擅自带上未选中的外层分组或同组其他卡片；选中分组外的其他节点时，两类内容都会保留。仅调整导出时的临时渲染集合，不修改白板数据、原生选中项或分组归属。
+
+### 2026-12-26 · v0.14.0
+
+#### 框选连线：批量改色、批量删除不必再逐根点
+
+- **原生拖框补上连线**：Obsidian 原生从空白处拖框只把矩形交给节点空间索引，连线永远不会进入选择集合。本版接管原生拖框的同一套流程（保留自动平移、Shift 切换、Mod 拖框创建等原生行为），在写入选择集合前补入与选框相碰的可见连线。单独点击或拖拽节点、连线的方式完全不变。
+- **按真正画出来的线碰撞**：优先读取每条连线当前显示的 SVG path。弯曲连线用三次贝塞尔自适应细分后的真实几何与矩形相交判断，不拿整条线的外接矩形充数，因此在弯线弧外的空白里框选不会误选整条线；插件的波浪样式直接使用当前可见的波形路径，虚线与流动样式按路径几何判断，命中容差取实际描边宽度的一半。碰到两端箭头标记（以曲线端点为中心覆盖箭头范围）或连线标签的矩形也算碰到该连线。
+- **只选看得见的连线**：只处理当前已渲染且可见的连线；领域模式收起的内部连线、隐藏标签不会在不可见时被误选。若拖框同时罩住节点，原生节点照常选中，形成节点 + 连线的混合多选；Shift 框选时，原有选中项保留、碰到原有选中项切换取消、碰到其他连线则加入，和原生对称差规则一致。
+- **直接复用原生批量操作**：实测框选两条黄色弯曲线后，Obsidian 浮动工具栏只显示与多选有关的原生按钮；点击调色板选择薄荷绿，两条线一起变为同一颜色；按 Delete 两条线同时移除；原生撤销可精确恢复颜色与连线，磁盘白板文件哈希与操作前一致。设置 → 操作增强新增「框选时同时选中碰到的连线」开关（默认开启），关闭后完全恢复原生只框选节点。
+
+### 2026-12-26 · v0.13.0
+
+#### 超清 PNG 导出重做：400% 单张 + 超大选区自动分幅
+
+- **单张画质上限大幅提高**：单张 PNG 的安全预算由 8192 单边 / 约 6700 万像素提高到 **16384 单边 / 约 1.34 亿像素**；小选区自动取预算内最高倍率，最高按 **400%** 原生渲染（原来最高 200%）。仍放得下的中等选区会连续取最高可用倍率，不再只能从少数固定档位里挑。
+- **彻底移除「所选范围太大」失败路径**：即使选中的是整个超长白板、包围盒远超单张上限，也会成功导出。系统先按内容把选区自适应聚成多个细节幅面，优先沿卡片之间最宽的空白处拆分：每张只覆盖自己的内容和 200px 留白，不把整张白板的大片空白都变成像素，也不会把卡片从中间切断；若单个节点本身大到超过单张预算，则沿世界坐标无缝切片，保证完整覆盖。
+- **分幅仍保持高清**：固定倍率时严格按所选倍率分幅；「自动」会从 200% → 100% 中挑选预计总像素和张数都舒适的最高倍率，本机测试的 648 节点超长白板自动采用 **150%** 细节 + 全景。每个细节幅面都单独原生渲染，逐幅编码、逐幅写入磁盘，内存只需容纳当前一幅。无论多大，最低仍以原生 **100%** 输出细节，不会为了凑一张图而降成低清。
+- **全景导航 + 导出清单**：分幅时同一新文件夹内先写 `00-全景总览.png`，用一张完整预览保留全局结构；`01-超清细节.png`、`02-超清细节.png`… 按从上到下、从左到右排列；`导出信息.json` 记录每个文件对应的世界坐标、像素尺寸、倍率与瓦片数，便于后续拼合或定位。文件保存在设置的目标文件夹下的同名前缀专属子目录，同名自动加编号，不覆盖旧导出。
+- **质量可选、可取消**：设置 → 高清导出新增「超清导出质量」：自动（默认）、100%、125%、150%、175%、200%、300%、400%。导出中提示实时进度，可点击「取消导出」；取消或失败会清理本次新建的半成品文件夹。另修正导出到低倍率时插件的领域模式浮层/透明度可能进入截图的问题：导出期间强制显示白板原始内容，完成或取消后自动恢复原视图。
 
 ### 2026-12-24 · v0.12.0
 
@@ -92,7 +120,7 @@
 
 ## About
 
-Enhance Obsidian Canvas with richer node and edge styles; two freely selectable Domain modes (Mode A — Large titles only, and Mode B — Coexist fade, where grouped content stays visible and crossfades with the titles as you zoom); double-click a group frame to rename it; unified adjustable padding for keyboard and manual group creation; blank new-group names by default; a live zoom percentage indicator; stronger edge-connection snapping; text splitting and merging; locked group membership; practical layout tools; a collapsible minimap; precise in-canvas search; high-resolution PNG export; and customizable plugin toolbar order.
+Enhance Obsidian Canvas with richer node and edge styles; two freely selectable Domain modes (Mode A — Large titles only, and Mode B — Coexist fade, where grouped content stays visible and crossfades with the titles as you zoom); double-click a group frame to rename it; unified adjustable padding for keyboard and manual group creation; blank new-group names by default; a live zoom percentage indicator; stronger edge-connection snapping; text splitting and merging; locked group membership; practical layout tools; a collapsible minimap; precise in-canvas search; marquee edge selection for batch recoloring and deletion; high-resolution PNG export; and customizable plugin toolbar order.
 
 The plugin works locally inside Obsidian. Its settings page supports English and Simplified Chinese: it follows Obsidian's interface language by default, and you can change it from **Language** at the top of the settings page. Other on-screen controls are currently in Simplified Chinese.
 
@@ -160,11 +188,21 @@ The plugin works locally inside Obsidian. Its settings page supports English and
 - Move through matches with `Enter` or the next-match control.
 - Choose which content to search: text on cards, Markdown note bodies, edge labels, group labels, and links.
 
+### Marquee selection of edges
+
+- Dragging a selection rectangle on empty canvas now selects visible edges that the rectangle intersects, in addition to the nodes Obsidian normally selects. Curved connectors collide along their real Bezier curves rather than their axis-aligned bounding boxes, so empty space inside a bow does not falsely select the edge. Wavy styles use the visible wave path, stroke thickness sets the hit tolerance, and arrowheads and edge labels count as part of the connector.
+- Only rendered, visible edges participate, so connectors hidden by Domain mode are not picked up behind the scenes. Dragging over both cards and connectors produces the native mixed selection. Hold Shift to toggle intersecting edges with the same additive/subtractive rules as native node marquee selection.
+- Selected edges work with Obsidian’s native batch controls: recolor several connectors at once from the palette, or press Delete to remove them together. Undo restores colors and deleted edges; the enhancement never changes canvas data by itself. Turn it off under Settings → Action enhancements → Include intersecting edges in marquee selection (enabled by default).
+
 ### High-resolution PNG export
 
-- Export selected canvas content as a high-resolution PNG at up to 2x scale. Extremely large selections automatically use a lower scale that fits within a single 8192 x 8192 PNG.
-- Optionally save exports directly to a folder inside the current vault.
-- Configure file names with date and time placeholders such as `{yyyyMMddHHmmss}`, or include the original canvas name with `{name}`. Existing files are never overwritten; duplicate names receive a number.
+- Export selected canvas content as an ultra-high-resolution PNG rendered natively at up to **400%**. The single-image budget is now 16384 px per side and about 134 megapixels; auto mode uses the highest crisp scale that fits.
+- **No selection is too large.** When a single PNG cannot hold the selection at native resolution or higher, the exporter no longer fails or forces a blurry downscale. It writes one complete overview plus multiple content-aware ultra-HD detail panels into a new dedicated subfolder. Panels are grouped along the widest whitespace between cards, so sparse giant boards do not waste billions of pixels on blank space and cards are not cut in half. An oversized individual node is sliced seamlessly across panels if necessary.
+- Detail panels in auto mode prefer 150%–200% when the estimated workload is comfortable, and always fall back to native 100% rather than going lower. Pin 100%, 125%, 150%, 175%, 200%, 300%, or 400% under Settings → High-resolution export → Ultra-high-resolution quality if you prefer predictable output.
+- Each panel is rendered, encoded, and written separately to keep memory bounded. Progress is shown live and can be cancelled; partial output from a cancelled or failed export is cleaned up. A `导出信息.json` manifest records each panel's world rectangle, pixel size, scale, and tile count. Existing files are never overwritten; duplicate names receive a number.
+- Optionally save exports directly to a folder inside the current vault. Configure file names with date and time placeholders such as `{yyyyMMddHHmmss}`, or include the original canvas name with `{name}`.
+- Original whiteboard content is shown during export even if Domain mode is active at low zoom; the viewport, selection, and Domain presentation are restored afterwards.
+- **Selecting a group exports its contents.** Native selection of a group usually contains only the frame node. The exporter now expands each selected group to include every card, file/image node, and nested group geometrically contained inside it, along with edges whose endpoints are both included. Selecting a single ordinary card inside a group still exports only that card; no canvas data is changed.
 
 ### Custom alignment shortcuts
 

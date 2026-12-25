@@ -81,7 +81,7 @@ export function registerSelectionMenu(plugin: CanvasEnhancerPlugin): void {
         });
       }
     } catch (err) {
-      console.error('[Canvas Enhancer] selection menu', err);
+    console.error('[tommyuan-canvas-enhancer] selection menu', err);
     }
   };
 

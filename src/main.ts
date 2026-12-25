@@ -3,6 +3,7 @@ import { CanvasManager } from './canvas/manager';
 import { registerCommands } from './features/commands';
 import { registerSelectionMenu } from './features/selection-menu';
 import { HighResExporter } from './features/high-res-export';
+import { normalizeHdExportQuality } from './features/high-res-export-plan';
 import { normalizeSettingsLanguage } from './i18n/settings';
 import { normalizeToolbarOrder } from './toolbar-order';
 import { CanvasEnhancerSettingTab, DEFAULT_SETTINGS } from './settings';
@@ -114,6 +115,8 @@ export default class CanvasEnhancerPlugin extends Plugin {
     this.settings.domainModeMaxFontSize = normalizeDomainModeMaxFont(
       this.settings.domainModeMaxFontSize,
     );
+    this.settings.hdExportQuality = normalizeHdExportQuality(this.settings.hdExportQuality);
+    this.settings.enableMarqueeSelectEdges = this.settings.enableMarqueeSelectEdges !== false;
     const rawShortcuts =
       loaded.alignShortcuts &&
       typeof loaded.alignShortcuts === 'object' &&

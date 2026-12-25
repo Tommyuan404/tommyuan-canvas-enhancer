@@ -268,7 +268,7 @@ export class PopupMenuUI {
       try {
         this.augmentColorSubmenu(menu, paletteBtn, canvas);
       } catch (err) {
-        console.error('[Canvas Enhancer] color picker', err);
+      console.error('[tommyuan-canvas-enhancer] color picker', err);
       }
     });
   }
@@ -337,7 +337,7 @@ export class PopupMenuUI {
           el.color = color;
         }
       } catch (err) {
-        console.error('[Canvas Enhancer] apply color', err);
+      console.error('[tommyuan-canvas-enhancer] apply color', err);
       }
     }
     try {
@@ -389,7 +389,7 @@ export class PopupMenuUI {
       try {
         this.reorderNativeAlignMenu();
       } catch (err) {
-        console.error('[Canvas Enhancer] align menu order', err);
+      console.error('[tommyuan-canvas-enhancer] align menu order', err);
       }
     });
   }
@@ -538,7 +538,7 @@ export class PopupMenuUI {
 
   private runNodeOpsAction(action: NodeOpsAction): void {
     void action.run().catch((err: unknown) => {
-      console.error('[Canvas Enhancer] node operation', err);
+      console.error('[tommyuan-canvas-enhancer] node operation', err);
     });
   }
 

@@ -1,4 +1,5 @@
 import type { AlignActionId, DomainModeDisplay, SettingsLanguage, ToolbarActionId } from '../types';
+import type { HdExportQuality } from '../features/high-res-export-plan';
 
 export type ResolvedLanguage = Exclude<SettingsLanguage, 'auto'>;
 
@@ -40,6 +41,7 @@ export interface SettingsText {
   gridColumns: SettingCopy;
   altClickMove: SettingCopy;
   connectionSnapEnhance: SettingCopy;
+  marqueeSelectEdges: SettingCopy;
   minimapHeading: string;
   minimap: SettingCopy;
   canvasSearchHeading: string;
@@ -65,6 +67,7 @@ export interface SettingsText {
   highResExportFolder: SettingCopy;
   highResExportFolderPlaceholder: string;
   highResExportFileName: SettingCopy;
+  highResExportQuality: SettingCopy & { options: Record<HdExportQuality, string> };
   alignmentShortcuts: {
     heading: string;
     enable: SettingCopy;
@@ -93,7 +96,7 @@ export function resolveSettingsLanguage(
 
 export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
   zh: {
-    title: 'Canvas Enhancer 设置',
+    title: 'Tommyuan Canvas Enhancer 设置',
     language: {
       name: '界面语言',
       desc: '选择设置页面的显示语言。「跟随 Obsidian」会自动使用 Obsidian 的界面语言；目前支持简体中文和英文。',
@@ -206,6 +209,10 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
       name: '连线时增强节点吸附范围',
       desc: '开启后（默认开启），从节点的连接点拖出新连线，或拖动已有连线的端点改接到别的节点时，目标节点的吸附范围扩大到原来的 3 倍：原生需要靠近目标节点的连接点约 15 个画布单位，增强后约 45 个，更容易吸附到想连接的节点。如果画布缩得很小，还会保证距离目标连接点约 12 个屏幕像素以内都能吸附，避免范围跟着画布缩得几乎点不中。只影响拖动连线时的目标吸附，不改变拖动节点时的对象吸附、网格对齐、已有连线的位置或任何白板数据。关闭后恢复原生范围。',
     },
+    marqueeSelectEdges: {
+      name: '框选时同时选中碰到的连线',
+      desc: '开启后（默认开启），在白板空白处按住鼠标左键拖出框选矩形时，除了 Obsidian 原生会选中的节点，边框碰到或框住的可见连线也会一起选中，不必再一根一根点击。判断依据是屏幕上真正画出的线：弯曲连线按实际曲线、波浪样式按可见波形、粗细按实际线宽，并包含箭头与连线标签；不会因为框经过弯线外的空白就误选整条线。按住 Shift 框选时沿用原生切换规则，对碰到的连线加选或减选。选中后可直接用原生方式批量改颜色或按 Delete 删除。只扩展拖框选择的结果，不修改任何白板数据，也不改变单独点击连线、点击节点或拖动节点。关闭后完全恢复原生只框选节点的行为。',
+    },
     minimapHeading: '小地图',
     minimap: {
       name: '小地图',
@@ -292,6 +299,20 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
       name: '高清导出文件命名',
       desc: '设置导出 PNG 的文件名模板，不用填写 .png 扩展名。默认「Pasted image {yyyyMMddHHmmss}」会生成类似「Pasted image 20261219153045.png」的文件。可用占位符：{yyyyMMddHHmmss} 导出时的年月日时分秒；也可单独使用 {yyyy}、{MM}、{dd}、{HH}、{mm}、{ss}，以及 {name}（原白板名）。例如「白板 {name} {yyyy-MM-dd HH.mm.ss}」。留空则使用「原白板名-高清」。Windows 文件名不允许的字符会自动替换为下划线。',
     },
+    highResExportQuality: {
+      name: '超清导出质量',
+      desc: '自动（推荐）：选区能装进单张 PNG 时，自动采用最高 400% 的超清倍率；选区太大时不再报错或压成模糊小图，而是自动输出「1 张全景总览 + 多张按内容自适应分幅的超清细节图」，细节也会在不拖垮电脑的前提下尽量采用 150%–200% 倍率。也可以固定倍率：100% 保持原始文字大小，倍率越高越清晰；固定倍率下超大选区一律按该倍率分幅，文件会更多、更大，导出也更久。分幅保存在目标位置下的专属子文件夹中，不会覆盖旧图。',
+      options: {
+        auto: '自动（推荐：尽量超清，超大自动分幅）',
+        '1': '100%（原始大小）',
+        '1.25': '125%',
+        '1.5': '150%（高清）',
+        '1.75': '175%',
+        '2': '200%（超清）',
+        '3': '300%（极致）',
+        '4': '400%（极限，小选区）',
+      },
+    },
     alignmentShortcuts: {
       heading: '对齐快捷键',
       enable: {
@@ -318,7 +339,7 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     },
   },
   en: {
-    title: 'Canvas Enhancer Settings',
+    title: 'Tommyuan Canvas Enhancer Settings',
     language: {
       name: 'Language',
       desc: "Choose the display language for this settings page. When set to Follow Obsidian, the page uses Obsidian's interface language. Simplified Chinese and English are supported.",
@@ -431,6 +452,10 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
       name: 'Stronger node snapping while connecting edges',
       desc: 'Enabled by default. When you drag a new edge from a node connection point or drag an existing edge endpoint to reconnect it, the target snap range triples: instead of needing to get within about 15 canvas units of a target connection point like the native behavior, about 45 canvas units will snap. When the canvas is zoomed far out, snapping also stays effective within about 12 screen pixels of a target connection point so the enhanced range never shrinks to an almost impossible target. This only affects target snapping while dragging an edge. Moving-node object snapping, grid alignment, existing edge positions, and all canvas data are untouched. Turn it off to restore the native range.',
     },
+    marqueeSelectEdges: {
+      name: 'Include intersecting edges in marquee selection',
+      desc: 'Enabled by default. When you drag a selection rectangle on empty canvas, visible edges that the rectangle crosses or touches are selected along with the nodes Obsidian normally selects, so you no longer have to click every connector individually. Collision follows what is actually drawn: curved connectors use their real curves, wavy edges use their visible wave, stroke thickness is respected, and arrowheads and edge labels also count. Passing through empty space inside a curve’s bounding box does not falsely select it. Hold Shift while dragging to toggle intersecting edges with the native additive/subtractive behavior. Selected edges can then be recolored or deleted with the native controls in one go. This only extends the drag-selection result: no canvas data is changed, and clicking or dragging individual nodes and edges works as before. Turn it off to restore native node-only marquee selection.',
+    },
     minimapHeading: 'Minimap',
     minimap: {
       name: 'Minimap',
@@ -516,6 +541,20 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     highResExportFileName: {
       name: 'High-resolution export file name',
       desc: 'Set the file name template for exported PNGs. Do not include the .png extension. The default, Pasted image {yyyyMMddHHmmss}, produces names such as Pasted image 20261219153045.png. Available placeholders: {yyyyMMddHHmmss} for the full date and time of export; {yyyy}, {MM}, {dd}, {HH}, {mm}, and {ss} for individual parts; and {name} for the original canvas name. For example, Canvas {name} {yyyy-MM-dd HH.mm.ss}. Leave blank to use the canvas name followed by -高清 (for example, My Canvas-高清). Characters that are not allowed in Windows file names are replaced with underscores.',
+    },
+    highResExportQuality: {
+      name: 'Ultra-high-resolution quality',
+      desc: 'Auto (recommended): when the selection fits in one PNG, the exporter automatically uses the highest crisp scale up to 400%. When it is too large, it no longer fails or shrinks the whole board into an unreadable thumbnail. Instead it writes one full overview plus content-aware ultra-HD detail panels, preferring 150%–200% while keeping the workload comfortable. You can also pin a scale: 100% keeps original text size, and higher scales are sharper. With a pinned scale, oversized selections are always split at that exact scale, producing more and larger files and taking longer. Panels are saved in a dedicated subfolder and never overwrite older exports.',
+      options: {
+        auto: 'Auto (recommended: best quality, tile when needed)',
+        '1': '100% (original size)',
+        '1.25': '125%',
+        '1.5': '150% (high definition)',
+        '1.75': '175%',
+        '2': '200% (ultra high definition)',
+        '3': '300% (extreme)',
+        '4': '400% (maximum, small selections)',
+      },
     },
     alignmentShortcuts: {
       heading: 'Alignment shortcuts',

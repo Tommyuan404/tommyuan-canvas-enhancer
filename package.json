@@ -1,6 +1,6 @@
 {
   "name": "tommyuan-canvas-enhancer",
-  "version": "0.12.0",
+  "version": "0.14.1",
   "private": true,
   "license": "MIT",
   "description": "Enhance Canvas with node and edge styles, two Domain modes, frame double-click rename, adjustable group padding, blank new-group names, live zoom, stronger snapping, text split/merge, locks, tidy, minimap, search, HD PNG export, bilingual settings.",
@@ -18,6 +18,10 @@
     "build": "node esbuild.config.mjs",
     "dev": "node esbuild.config.mjs --watch",
     "lint": "eslint .",
+    "test": "node --test tests/high-res-export-plan.test.mjs tests/group-export-selection.test.mjs tests/marquee-edges.test.mjs",
+    "test:group-export": "node --test tests/group-export-selection.test.mjs",
+    "test:marquee-edges": "node --test tests/marquee-edges.test.mjs",
+    "test:export-plan": "node --test tests/high-res-export-plan.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

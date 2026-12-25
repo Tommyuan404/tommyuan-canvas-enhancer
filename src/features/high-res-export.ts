@@ -1,39 +1,59 @@
 import { Notice } from 'obsidian';
 import type CanvasEnhancerPlugin from '../main';
-import { CanvasLike, CanvasNodeLike, isEdge, isNode } from '../types';
+import { CanvasLike, CanvasNodeLike, isEdge, isGroupNode, isNode } from '../types';
+import { expandExportSelection } from './group-export-selection';
+import {
+  HD_EXPORT_AUTO_TILE_PANEL_BUDGET,
+  HD_EXPORT_AUTO_TILE_PIXEL_BUDGET,
+  HD_EXPORT_AUTO_TILE_SCALES,
+  HD_EXPORT_MAX_PIXELS,
+  HD_EXPORT_MAX_SIDE,
+  HD_EXPORT_MAX_UPSCALE,
+  HD_EXPORT_PADDING,
+  chooseAutoSinglePlan,
+  chooseHighResExportPlan,
+  normalizeHdExportQuality,
+  planHdExport,
+  type HdExportQuality,
+  type HighResExportPlan,
+  type HighResRegion,
+} from './high-res-export-plan';
 
-/** 单张导出图的安全上限：8192 × 8192，约 6710 万像素。 */
-export const HD_EXPORT_MAX_SIDE = 8192;
-export const HD_EXPORT_MAX_PIXELS = HD_EXPORT_MAX_SIDE * HD_EXPORT_MAX_SIDE;
-/** 留出足够边距，避免弯曲连线、箭头或形状描边碰到图片边界。 */
-export const HD_EXPORT_PADDING = 200;
-/** 从超清到够用，自动选择能完整放进单张 PNG 的最高倍率。 */
-export const HD_EXPORT_SCALES = [2, 1.5, 1, 0.75, 0.5] as const;
-
-export interface HighResRegion {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface HighResExportPlan {
-  region: HighResRegion;
-  scale: number;
-  pixelRatio: number;
-  width: number;
-  height: number;
-  cols: number;
-  rows: number;
-  tiles: number;
-}
+// 保留原有导出入口，方便设置页、命令或外部脚本继续引用这些常量。
+export {
+  HD_EXPORT_AUTO_TILE_PANEL_BUDGET,
+  HD_EXPORT_AUTO_TILE_PIXEL_BUDGET,
+  HD_EXPORT_AUTO_TILE_SCALES,
+  HD_EXPORT_MAX_PIXELS,
+  HD_EXPORT_MAX_SIDE,
+  HD_EXPORT_MAX_UPSCALE,
+  HD_EXPORT_PADDING,
+  chooseAutoSinglePlan,
+  chooseHighResExportPlan,
+  normalizeHdExportQuality,
+};
+export type { HdExportQuality, HighResExportPlan, HighResRegion };
 
 export interface HighResExportResult {
+  mode: 'single' | 'tiled';
+  /** 单张时为 PNG 的路径；分幅时为输出文件夹。 */
   path: string;
+  /** 单张为实际像素；分幅时为把细节倍率套到整个选区后的理论像素。 */
   width: number;
   height: number;
   scale: number;
   tiles: number;
+  files: string[];
+  directory?: string;
+  overview?: { file: string; width: number; height: number; scale: number; tiles: number };
+  panels?: Array<{
+    file: string;
+    region: HighResRegion;
+    width: number;
+    height: number;
+    scale: number;
+    tiles: number;
+  }>;
 }
 
 export interface ResolvedExportFolder {
@@ -45,6 +65,7 @@ interface FsPromisesLike {
   writeFile(path: string, data: Uint8Array): Promise<void>;
   mkdir(path: string, options: { recursive: boolean }): Promise<string | undefined>;
   stat(path: string): Promise<{ isDirectory(): boolean }>;
+  rm?(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>;
 }
 
 interface NodeFsLike {
@@ -64,11 +85,19 @@ interface SaveDialogResult {
   filePath?: string;
 }
 
+interface OpenDialogResult {
+  canceled?: boolean;
+  filePaths?: string[];
+}
+
+interface ElectronDialogLike {
+  showSaveDialog(options: Record<string, unknown>): Promise<SaveDialogResult>;
+  showOpenDialog?(options: Record<string, unknown>): Promise<OpenDialogResult>;
+}
+
 interface ElectronRemoteLike {
   getCurrentWebContents?(): WebContentsLike | null | undefined;
-  dialog?: {
-    showSaveDialog(options: Record<string, unknown>): Promise<SaveDialogResult>;
-  };
+  dialog?: ElectronDialogLike;
   shell?: { showItemInFolder?(path: string): void };
 }
 
@@ -83,6 +112,13 @@ interface ElectronWindow {
 
 interface VaultWithBasePath {
   adapter?: { getBasePath?(): string };
+}
+
+class ExportCancelledError extends Error {
+  constructor() {
+    super('已取消超清导出');
+    this.name = 'ExportCancelledError';
+  }
 }
 
 function vaultBasePath(vault: unknown): string {
@@ -153,36 +189,6 @@ export function boundsOfSelectedNodes(nodes: CanvasNodeLike[]): HighResRegion | 
   };
 }
 
-/** l 为原生导出使用的物理像素换算系数（devicePixelRatio / 窗口缩放）。 */
-export function chooseHighResExportPlan(
-  region: HighResRegion,
-  ratio = 1,
-  tileWidth = 1600,
-  tileHeight = 900,
-): HighResExportPlan | null {
-  const pixelRatio = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
-  for (const scale of HD_EXPORT_SCALES) {
-    const width = Math.ceil(region.width * scale * pixelRatio);
-    const height = Math.ceil(region.height * scale * pixelRatio);
-    if (width > HD_EXPORT_MAX_SIDE || height > HD_EXPORT_MAX_SIDE) continue;
-    if (width * height > HD_EXPORT_MAX_PIXELS) continue;
-    // 瓦片世界尺寸与原生算法一致：屏幕物理像素 / 目标倍率。
-    const cols = Math.max(1, Math.ceil((region.width * scale) / Math.max(1, tileWidth)));
-    const rows = Math.max(1, Math.ceil((region.height * scale) / Math.max(1, tileHeight)));
-    return {
-      region,
-      scale,
-      pixelRatio,
-      width,
-      height,
-      cols,
-      rows,
-      tiles: cols * rows,
-    };
-  }
-  return null;
-}
-
 function nextFrame(win: ElectronWindow): Promise<void> {
   try {
     if (typeof win.nextFrame === 'function') return Promise.resolve(win.nextFrame());
@@ -216,9 +222,25 @@ function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);
-      else reject(new Error('无法编码 PNG 图片'));
+      else reject(new Error('无法编码 PNG 图片，可能是图片过大导致内存不足'));
     }, 'image/png');
   });
+}
+
+function splitFilePath(filePath: string): { parent: string; name: string } {
+  const normalized = String(filePath || '').replace(/[\\/]+$/, '');
+  const index = Math.max(normalized.lastIndexOf('\\'), normalized.lastIndexOf('/'));
+  if (index < 0) return { parent: '', name: normalized };
+  return {
+    parent: normalized.slice(0, index + 1),
+    name: normalized.slice(index + 1),
+  };
+}
+
+function joinPath(parent: string, name: string): string {
+  const separator = parent.includes('\\') || !parent.includes('/') && /^[A-Za-z]:/.test(parent) ? '\\' : '/';
+  if (!parent) return name;
+  return /[\\/]$/.test(parent) ? `${parent}${name}` : `${parent}${separator}${name}`;
 }
 
 function defaultSavePath(canvas: CanvasLike, vault: unknown, fileName: string): string {
@@ -297,23 +319,61 @@ function availableExportPath(
   throw new Error('目标文件夹中同名的高清图片过多，请清理后再导出');
 }
 
+function availableExportDirectory(parent: string, folderName: string, nodeFs: NodeFsLike): string {
+  for (let index = 1; index <= 9999; index++) {
+    const suffix = index === 1 ? '' : `-${index}`;
+    const candidate = joinPath(parent, `${folderName}${suffix}`);
+    let exists = false;
+    try {
+      exists = !!nodeFs.existsSync?.(candidate);
+    } catch {
+      exists = false;
+    }
+    if (!exists) return candidate;
+  }
+  throw new Error('目标文件夹中同名的超清分幅过多，请清理后再导出');
+}
+
+function scaleLabel(scale: number): string {
+  return `${Number((scale * 100).toFixed(1))}%`;
+}
+
+interface RenderJob {
+  kind: 'single' | 'overview' | 'detail';
+  plan: HighResExportPlan;
+  filePath: string;
+  renderedTiles?: number;
+}
+
 /**
- * 将所选节点（以及两端均在选区内的连线）渲染成一张清晰 PNG。
- * 原生整板导出受 16284px 单边硬上限限制；这里允许选择要分享的区域，
- * 优先按 200% 渲染，必要时逐级降到仍能放进单张安全尺寸的最高倍率。
+ * 超清导出器。
+ *
+ * - 单张：在 16384 单边、约 1.34 亿像素的安全预算内自动追求最高倍率，最高 400%。
+ * - 超大选区：不再抛「所选范围太大」。按内容自适应分幅，每幅都按高倍率原生渲染，
+ *   并另存一张完整全景；逐幅编码、逐幅写入磁盘，内存只占用当前一幅。
  */
 export class HighResExporter {
   private busy = false;
 
   constructor(private plugin: CanvasEnhancerPlugin) {}
 
-  async exportSelection(canvas: CanvasLike, savePath?: string): Promise<HighResExportResult | null> {
+  async exportSelection(
+    canvas: CanvasLike,
+    savePath?: string,
+    qualityOverride?: HdExportQuality,
+  ): Promise<HighResExportResult | null> {
     if (this.busy) {
-      new Notice('已有高清导出正在进行，请稍候');
+      new Notice('已有超清导出正在进行，请稍候');
       return null;
     }
     this.busy = true;
     let progress: Notice | null = null;
+    let cancelRequested = false;
+    let cancelButton: HTMLButtonElement | null = null;
+    let createdDirectory = '';
+    let createdSingleFile = '';
+    let nodeFs: NodeFsLike | undefined;
+
     try {
       const wrapper = canvas.wrapperEl as HTMLDivElement & {
         win?: ElectronWindow;
@@ -324,25 +384,36 @@ export class HighResExporter {
       const remote =
         win.electron?.remote || (window as unknown as ElectronWindow).electron?.remote;
       const webContents = remote?.getCurrentWebContents?.();
-      const nodeFs = (
+      nodeFs = (
         (window as unknown as ElectronWindow).require?.('original-fs') ||
         win.require?.('original-fs')
       ) as NodeFsLike | undefined;
       if (!remote?.dialog?.showSaveDialog || !webContents?.capturePage) {
-        new Notice('高清导出仅支持桌面版 Obsidian');
+        new Notice('超清导出仅支持桌面版 Obsidian');
         return null;
       }
       if (!nodeFs?.promises?.writeFile) {
-        new Notice('当前环境无法写入本地文件，高清导出不可用');
+        new Notice('当前环境无法写入本地文件，超清导出不可用');
         return null;
       }
 
       const selectedNodes = Array.from(canvas.selection).filter(isNode);
       if (!selectedNodes.length) {
-        new Notice('请先选中要高清导出的节点（卡片）');
+        new Notice('请先选中要超清导出的节点（卡片）');
         return null;
       }
-      const region = boundsOfSelectedNodes(selectedNodes);
+      // 原生点选分组时 selection 里通常只有分组节点本身。导出必须把分组内的
+      // 成员一起带入，否则下面隐藏“未选中节点”时会把子卡片全部藏掉，只剩空框。
+      const exportNodes = expandExportSelection(
+        canvas.nodes.values(),
+        selectedNodes,
+        (node) => isGroupNode(node) || node.getData?.().type === 'group',
+      );
+      if (!exportNodes.length) {
+        new Notice('所选节点没有可导出的有效范围');
+        return null;
+      }
+      const region = boundsOfSelectedNodes(exportNodes);
       if (!region) {
         new Notice('所选节点没有可导出的有效范围');
         return null;
@@ -357,13 +428,13 @@ export class HighResExporter {
       const zoomFactor = Math.pow(1.2, windowZoom);
       const devicePixelRatio = Number(win.devicePixelRatio) || 1;
       const ratio = Math.round((devicePixelRatio / zoomFactor) * 1e5) / 1e5;
-      // 先按 100% 世界尺寸估算瓦片；具体瓦片数会在测出真实视口后更新。
-      const probe = chooseHighResExportPlan(region, ratio);
-      if (!probe) {
-        new Notice(
-          '所选范围太大，无法放进一张清晰 PNG。请减少选择范围，建议一次选相邻的几张卡片再导出。',
-          8000,
-        );
+      const quality =
+        qualityOverride !== undefined
+          ? normalizeHdExportQuality(qualityOverride)
+          : normalizeHdExportQuality(this.plugin.settings.hdExportQuality);
+      const selectionPlan = planHdExport(region, exportNodes, quality, ratio);
+      if (!selectionPlan) {
+        new Notice('所选节点没有可导出的有效范围');
         return null;
       }
 
@@ -373,14 +444,60 @@ export class HighResExporter {
         exportFileBaseName(canvas),
       );
       const fileName = `${fileStem}.png`;
-      let outputPath = savePath;
-      if (!outputPath) {
-        const configuredFolder = normalizeExportFolder(this.plugin.settings.hdExportFolder);
-        if (configuredFolder) {
+      const configuredFolder = normalizeExportFolder(this.plugin.settings.hdExportFolder);
+      let outputPath: string | undefined = savePath;
+      let directory = '';
+
+      if (selectionPlan.mode === 'single') {
+        if (!outputPath) {
+          if (configuredFolder) {
+            const basePath = vaultBasePath(this.plugin.app.vault);
+            const resolved = resolveVaultExportFolder(basePath, configuredFolder);
+            if (!resolved.ok) throw new Error(resolved.error);
+            let exists = false;
+            try {
+              exists = !!nodeFs.existsSync?.(resolved.absolutePath);
+            } catch {
+              exists = false;
+            }
+            if (!exists) {
+              await nodeFs.promises.mkdir(resolved.absolutePath, { recursive: true });
+            } else {
+              const stat = await nodeFs.promises.stat(resolved.absolutePath);
+              if (!stat.isDirectory()) {
+                throw new Error(`设置的高清导出路径不是文件夹：${resolved.relative}`);
+              }
+            }
+            outputPath = availableExportPath(resolved.absolutePath, fileStem, nodeFs);
+            createdSingleFile = outputPath;
+          } else {
+            const dialogResult = await remote.dialog.showSaveDialog({
+              title: '超清导出所选节点为 PNG',
+              defaultPath: defaultSavePath(canvas, this.plugin.app.vault, fileName),
+              filters: [{ name: 'PNG 图片', extensions: ['png'] }],
+              properties: ['showOverwriteConfirmation'],
+            });
+            if (dialogResult.canceled || !dialogResult.filePath) return null;
+            outputPath = dialogResult.filePath;
+          }
+        }
+        if (!/\.png$/i.test(outputPath)) outputPath += '.png';
+      } else {
+        // 分幅导出：在目标位置新建一个专属文件夹，绝不覆盖旧图，也不污染同级文件。
+        if (outputPath) {
+          const base = savePath as string;
+          if (/\.png$/i.test(base)) {
+            const trimmed = base.replace(/\.png$/i, '');
+            const parts = splitFilePath(trimmed);
+            directory = availableExportDirectory(parts.parent, parts.name, nodeFs);
+          } else {
+            const parts = splitFilePath(base);
+            directory = availableExportDirectory(parts.parent, parts.name, nodeFs);
+          }
+        } else if (configuredFolder) {
           const basePath = vaultBasePath(this.plugin.app.vault);
           const resolved = resolveVaultExportFolder(basePath, configuredFolder);
           if (!resolved.ok) throw new Error(resolved.error);
-
           let exists = false;
           try {
             exists = !!nodeFs.existsSync?.(resolved.absolutePath);
@@ -395,30 +512,95 @@ export class HighResExporter {
               throw new Error(`设置的高清导出路径不是文件夹：${resolved.relative}`);
             }
           }
-          outputPath = availableExportPath(
-            resolved.absolutePath,
-            fileStem,
-            nodeFs,
-          );
+          directory = availableExportDirectory(resolved.absolutePath, fileStem, nodeFs);
         } else {
-          const dialogResult = await remote.dialog.showSaveDialog({
-            title: '高清导出所选节点为 PNG',
-            defaultPath: defaultSavePath(canvas, this.plugin.app.vault, fileName),
-            filters: [{ name: 'PNG 图片', extensions: ['png'] }],
-            properties: ['showOverwriteConfirmation'],
-          });
-          if (dialogResult.canceled || !dialogResult.filePath) return null;
-          outputPath = dialogResult.filePath;
+          const defaultFile = defaultSavePath(canvas, this.plugin.app.vault, fileName);
+          const defaultParent = splitFilePath(defaultFile).parent;
+          if (remote.dialog.showOpenDialog) {
+            const opened = await remote.dialog.showOpenDialog({
+              title: '选择「超清分幅」文件夹的保存位置',
+              defaultPath: defaultParent || undefined,
+              properties: ['openDirectory', 'createDirectory'],
+            });
+            if (opened.canceled || !opened.filePaths?.length) return null;
+            directory = availableExportDirectory(opened.filePaths[0], fileStem, nodeFs);
+          } else {
+            const dialogResult = await remote.dialog.showSaveDialog({
+              title: '选择超清分幅的位置（会自动创建同名文件夹）',
+              defaultPath: defaultFile.replace(/\.png$/i, ''),
+              properties: ['showOverwriteConfirmation'],
+            });
+            if (dialogResult.canceled || !dialogResult.filePath) return null;
+            const parts = splitFilePath(dialogResult.filePath.replace(/\.png$/i, ''));
+            directory = availableExportDirectory(parts.parent, parts.name, nodeFs);
+          }
         }
+        createdDirectory = directory;
+        await nodeFs.promises.mkdir(directory, { recursive: true });
       }
-      if (!/\.png$/i.test(outputPath)) outputPath += '.png';
 
-      progress = new Notice(
-        `正在生成高清 PNG（最多 ${probe.width} × ${probe.height} px）…\n保存到：${outputPath}`,
-        0,
-      );
+      const separator = directory.includes('\\') ? '\\' : '/';
+      const jobs: RenderJob[] = [];
+      if (selectionPlan.mode === 'single' && selectionPlan.single) {
+        jobs.push({ kind: 'single', plan: selectionPlan.single, filePath: outputPath as string });
+      } else {
+        if (selectionPlan.overview) {
+          jobs.push({
+            kind: 'overview',
+            plan: selectionPlan.overview,
+            filePath: `${directory}${separator}00-全景总览.png`,
+          });
+        }
+        const digits = Math.max(2, String(selectionPlan.panels.length).length);
+        selectionPlan.panels.forEach((panel, index) => {
+          jobs.push({
+            kind: 'detail',
+            plan: panel,
+            filePath: `${directory}${separator}${String(index + 1).padStart(digits, '0')}-超清细节.png`,
+          });
+        });
+      }
+      if (!jobs.length) throw new Error('没有可生成的导出画面');
 
-      const selectedSet = new Set<CanvasNodeLike>(selectedNodes);
+      progress = new Notice('正在准备超清导出…', 0);
+      const updateProgress = (text: string): void => {
+        if (!progress) return;
+        try {
+          progress.setMessage(text);
+          if (cancelButton && !cancelButton.isConnected) progress.messageEl.appendChild(cancelButton);
+        } catch {
+          /* 进度提示失败不应中断导出 */
+        }
+      };
+      try {
+        cancelButton = progress.messageEl.createEl('button', {
+          text: '取消导出',
+          attr: { type: 'button' },
+        });
+        cancelButton.classList.add('ce-hd-reveal-button', 'ce-hd-cancel-button');
+        cancelButton.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          cancelRequested = true;
+          if (cancelButton) {
+            cancelButton.textContent = '正在取消…';
+            cancelButton.disabled = true;
+          }
+        });
+      } catch {
+        cancelButton = null;
+      }
+      if (selectionPlan.mode === 'single' && selectionPlan.single) {
+        updateProgress(
+          `正在生成超清 PNG（${selectionPlan.single.width.toLocaleString()} × ${selectionPlan.single.height.toLocaleString()} px，${scaleLabel(selectionPlan.scale)}）…\n保存到：${outputPath}`,
+        );
+      } else {
+        updateProgress(
+          `正在生成超清分幅（${selectionPlan.panels.length} 张细节 + ${selectionPlan.overview ? '1 张全景' : '无全景'}；细节 ${scaleLabel(selectionPlan.scale)}）…\n保存到：${directory}`,
+        );
+      }
+
+      const selectedSet = new Set<CanvasNodeLike>(exportNodes);
       const originalSelection = Array.from(canvas.selection);
       const wrapperStyle = wrapper.getAttribute('style');
       const originalParent = wrapper.parentNode as Node | null;
@@ -438,6 +620,7 @@ export class HighResExporter {
       let objectUrl = '';
       let captureCanvas: HTMLCanvasElement | null = null;
       let movedOut = false;
+      let renderedTiles = 0;
 
       try {
         canvas.deselectAll?.();
@@ -473,9 +656,6 @@ export class HighResExporter {
         const tileWidth = Math.floor(rect.width * zoomFactor) - 2;
         const tileHeight = Math.floor(rect.height * zoomFactor) - 2;
         if (tileWidth <= 0 || tileHeight <= 0) throw new Error('白板视口尺寸无效');
-
-        const plan = chooseHighResExportPlan(region, ratio, tileWidth, tileHeight);
-        if (!plan) throw new Error('所选范围过大，无法放进单张清晰 PNG');
         const captureRect = {
           x: physicalX,
           y: physicalY,
@@ -483,100 +663,249 @@ export class HighResExporter {
           height: tileHeight,
         };
 
-        // 与原生导出相同的摄像机倍率：m/a，其中 a 为窗口缩放系数。
-        const cameraZoom = Math.log2(plan.scale / zoomFactor);
-        captureCanvas = createEl('canvas');
-        captureCanvas.width = plan.width;
-        captureCanvas.height = plan.height;
-        const ctx = captureCanvas.getContext('2d');
-        if (!ctx) throw new Error('无法创建高清图片画布');
+        // 用真实视口重新计算每幅所需瓦片数，仅用于准确的进度显示。
+        for (const job of jobs) {
+          const p = job.plan;
+          const worldTileW = tileWidth / p.scale;
+          const worldTileH = tileHeight / p.scale;
+          p.cols = Math.max(1, Math.ceil(p.region.width / worldTileW - 1e-9));
+          p.rows = Math.max(1, Math.ceil(p.region.height / worldTileH - 1e-9));
+          p.tiles = p.cols * p.rows;
+          job.renderedTiles = p.tiles;
+        }
+        const totalTiles = jobs.reduce((sum, job) => sum + (job.renderedTiles || 0), 0);
 
-        canvas.zoom = canvas.tZoom = cameraZoom;
-        canvas.viewportChanged = true;
-        canvas.requestFrame?.();
-        await sleep(350);
+        for (let jobIndex = 0; jobIndex < jobs.length; jobIndex++) {
+          if (cancelRequested) throw new ExportCancelledError();
+          const job = jobs[jobIndex];
+          const p = job.plan;
+          const worldTileW = tileWidth / p.scale;
+          const worldTileH = tileHeight / p.scale;
+          const startX = p.region.x + worldTileW / 2;
+          const startY = p.region.y + worldTileH / 2;
+          const label =
+            job.kind === 'single'
+              ? '正在生成超清 PNG'
+              : job.kind === 'overview'
+                ? '正在生成全景总览'
+                : `正在生成超清细节 ${jobIndex + (jobs[0]?.kind === 'overview' ? 0 : 1)} / ${selectionPlan.panels.length}`;
 
-        // 瓦片的世界尺寸：屏幕上的物理瓦片宽高除以目标倍率。
-        const worldTileW = tileWidth / plan.scale;
-        const worldTileH = tileHeight / plan.scale;
-        const cols = Math.max(1, Math.ceil(region.width / worldTileW));
-        const rows = Math.max(1, Math.ceil(region.height / worldTileH));
-        const startX = region.x + worldTileW / 2;
-        const startY = region.y + worldTileH / 2;
-        const total = cols * rows;
-        let done = 0;
+          captureCanvas = createEl('canvas');
+          captureCanvas.width = p.width;
+          captureCanvas.height = p.height;
+          const ctx = captureCanvas.getContext('2d');
+          if (!ctx) throw new Error('无法创建高清图片画布');
 
-        for (let row = 0; row < rows; row++) {
-          for (let col = 0; col < cols; col++) {
-            canvas.x = canvas.tx = startX + col * worldTileW;
-            canvas.y = canvas.ty = startY + row * worldTileH;
-            canvas.zoomCenter = null;
-            canvas.viewportChanged = true;
-            canvas.requestFrame?.();
-            await sleep(100);
-            await nextFrame(win);
-            await idle(win);
+          // 与 Obsidian 原生导出相同的摄像机换算：世界→屏幕倍率 = 2^zoom。
+          const cameraZoom = Math.log2(p.scale / zoomFactor);
+          canvas.zoom = canvas.tZoom = cameraZoom;
+          canvas.x = canvas.tx = startX;
+          canvas.y = canvas.ty = startY;
+          canvas.zoomCenter = null;
+          canvas.viewportChanged = true;
+          canvas.requestFrame?.();
+          await sleep(350);
 
-            const nativeImage = await webContents.capturePage(captureRect);
-            const pngBytes = nativeImage.toPNG();
-            const blob = new Blob([Uint8Array.from(pngBytes)], { type: 'image/png' });
-            objectUrl = URL.createObjectURL(blob);
-            const tileImage = createEl('img');
-            tileImage.src = objectUrl;
-            try {
-              await new Promise<void>((resolve, reject) => {
-                tileImage.onload = () => resolve();
-                tileImage.onerror = () => reject(new Error('无法读取导出的瓦片图像'));
-              });
-              const dstW = Math.max(1, Math.round(tileWidth * ratio));
-              const dstH = Math.max(1, Math.round(tileHeight * ratio));
-              ctx.drawImage(tileImage, col * dstW, row * dstH, dstW, dstH);
-            } finally {
-              tileImage.src = '';
-              URL.revokeObjectURL(objectUrl);
-              objectUrl = '';
+          for (let row = 0; row < p.rows; row++) {
+            for (let col = 0; col < p.cols; col++) {
+              if (cancelRequested) throw new ExportCancelledError();
+              canvas.x = canvas.tx = startX + col * worldTileW;
+              canvas.y = canvas.ty = startY + row * worldTileH;
+              canvas.zoomCenter = null;
+              canvas.viewportChanged = true;
+              canvas.requestFrame?.();
+              await sleep(100);
+              await nextFrame(win);
+              await idle(win);
+              if (cancelRequested) throw new ExportCancelledError();
+
+              const nativeImage = await webContents.capturePage(captureRect);
+              if (cancelRequested) throw new ExportCancelledError();
+              const pngBytes = nativeImage.toPNG();
+              const blob = new Blob([Uint8Array.from(pngBytes)], { type: 'image/png' });
+              objectUrl = URL.createObjectURL(blob);
+              const tileImage = createEl('img');
+              tileImage.src = objectUrl;
+              try {
+                await new Promise<void>((resolve, reject) => {
+                  tileImage.onload = () => resolve();
+                  tileImage.onerror = () => reject(new Error('无法读取导出的瓦片图像'));
+                });
+                // 每块截图都包含一张完整的原生瓦片。只有最右列 / 最下行可能超出
+                // 当前画面的目标尺寸：这时必须裁剪源图的多余部分，绝不能把整块
+                // 瓦片压进较小的目标矩形，否则该区域会被压扁、文字变细。
+                const destTileW = tileWidth * ratio;
+                const destTileH = tileHeight * ratio;
+                const dx0 = Math.round(col * destTileW);
+                const dy0 = Math.round(row * destTileH);
+                const dx1 = Math.min(p.width, Math.round((col + 1) * destTileW));
+                const dy1 = Math.min(p.height, Math.round((row + 1) * destTileH));
+                const destW = dx1 - dx0;
+                const destH = dy1 - dy0;
+                if (destW > 0 && destH > 0) {
+                  const srcW = (tileImage.naturalWidth * destW) / destTileW;
+                  const srcH = (tileImage.naturalHeight * destH) / destTileH;
+                  ctx.drawImage(tileImage, 0, 0, srcW, srcH, dx0, dy0, destW, destH);
+                }
+              } finally {
+                tileImage.src = '';
+                URL.revokeObjectURL(objectUrl);
+                objectUrl = '';
+              }
+              renderedTiles++;
+              updateProgress(
+                `${label}… 像素进度 ${renderedTiles.toLocaleString()} / ${totalTiles.toLocaleString()} 块\n${p.width.toLocaleString()} × ${p.height.toLocaleString()} px · ${scaleLabel(p.scale)}${jobs.length > 1 ? ` · 画面 ${jobIndex + 1} / ${jobs.length}` : ''}\n保存到：${selectionPlan.mode === 'single' ? outputPath : directory}\n需要停止可点下方按钮；已完成的导出文件会在取消后清理`,
+              );
             }
-            done++;
-            progress?.setMessage(
-              `正在生成高清 PNG… ${done} / ${total} 块\n保存到：${outputPath}`,
-            );
+          }
+
+          updateProgress(
+            `正在编码第 ${jobIndex + 1} / ${jobs.length} 张 PNG（${p.width.toLocaleString()} × ${p.height.toLocaleString()} px）…\n保存到：${selectionPlan.mode === 'single' ? outputPath : directory}`,
+          );
+          const output = await canvasBlob(captureCanvas);
+          if (cancelRequested) throw new ExportCancelledError();
+          await nodeFs.promises.writeFile(job.filePath, new Uint8Array(await output.arrayBuffer()));
+          try {
+            captureCanvas.width = 0;
+            captureCanvas.height = 0;
+          } catch {
+            /* ignore */
+          }
+          captureCanvas = null;
+        }
+
+        const detailJobs = jobs.filter((job) => job.kind === 'detail');
+        const overviewJob = jobs.find((job) => job.kind === 'overview');
+        if (selectionPlan.mode === 'tiled') {
+          const manifest = {
+            format: 'tommyuan-canvas-enhancer/hd-tiles',
+            version: 1,
+            createdAt: new Date().toISOString(),
+            canvas: exportFileBaseName(canvas),
+            mode: 'tiled',
+            worldRegion: region,
+            pixelRatio: ratio,
+            detailScale: selectionPlan.scale,
+            outputDensity: Math.round(selectionPlan.scale * ratio * 1e5) / 1e5,
+            overview: overviewJob
+              ? {
+                  file: splitFilePath(overviewJob.filePath).name,
+                  region: overviewJob.plan.region,
+                  width: overviewJob.plan.width,
+                  height: overviewJob.plan.height,
+                  scale: overviewJob.plan.scale,
+                  tiles: overviewJob.renderedTiles,
+                }
+              : null,
+            panels: detailJobs.map((job) => ({
+              file: splitFilePath(job.filePath).name,
+              region: job.plan.region,
+              width: job.plan.width,
+              height: job.plan.height,
+              scale: job.plan.scale,
+              tiles: job.renderedTiles,
+            })),
+          };
+          await nodeFs.promises.writeFile(
+            `${directory}${separator}导出信息.json`,
+            new TextEncoder().encode(JSON.stringify(manifest, null, 2)),
+          );
+        }
+
+        const files = jobs.filter((job) => job.kind !== 'detail' || selectionPlan.mode === 'tiled');
+        let result: HighResExportResult;
+        if (selectionPlan.mode === 'single' && selectionPlan.single) {
+          const p = selectionPlan.single;
+          result = {
+            mode: 'single',
+            path: outputPath as string,
+            width: p.width,
+            height: p.height,
+            scale: p.scale,
+            tiles: renderedTiles,
+            files: [outputPath as string],
+          };
+          const savedNotice = new Notice(
+            `超清 PNG 已保存：${p.width.toLocaleString()} × ${p.height.toLocaleString()} px，${scaleLabel(p.scale)} 清晰度${scaleLabel(p.scale) === '100%' ? '' : '（原生渲染）'}\n${outputPath}`,
+            20000,
+          );
+          try {
+            const revealButton = savedNotice.messageEl.createEl('button', {
+              text: '打开所在文件夹',
+              attr: { type: 'button' },
+            });
+            revealButton.classList.add('ce-hd-reveal-button');
+            revealButton.addEventListener('click', (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              remote.shell?.showItemInFolder?.(outputPath as string);
+            });
+          } catch {
+            /* 路径本身已在提示中显示 */
+          }
+        } else {
+          const detailFiles = detailJobs.map((job) => job.filePath);
+          const savedFiles = files.map((job) => job.filePath);
+          result = {
+            mode: 'tiled',
+            path: directory,
+            directory,
+            width: Math.ceil(region.width * selectionPlan.scale * ratio),
+            height: Math.ceil(region.height * selectionPlan.scale * ratio),
+            scale: selectionPlan.scale,
+            tiles: renderedTiles,
+            files: savedFiles,
+            overview: overviewJob
+              ? {
+                  file: overviewJob.filePath,
+                  width: overviewJob.plan.width,
+                  height: overviewJob.plan.height,
+                  scale: overviewJob.plan.scale,
+                  tiles: overviewJob.renderedTiles || 0,
+                }
+              : undefined,
+            panels: detailJobs.map((job, index) => ({
+              file: detailFiles[index],
+              region: job.plan.region,
+              width: job.plan.width,
+              height: job.plan.height,
+              scale: job.plan.scale,
+              tiles: job.renderedTiles || 0,
+            })),
+          };
+          const savedNotice = new Notice(
+            `超清分幅已保存：${detailJobs.length} 张超清细节图（原生 ${scaleLabel(selectionPlan.scale)} 渲染）${overviewJob ? ' + 1 张全景总览' : ''}，共 ${(selectionPlan.totalPanelPixels / 1_000_000).toFixed(0)} 百万像素\n${directory}`,
+            30000,
+          );
+          try {
+            const revealButton = savedNotice.messageEl.createEl('button', {
+              text: '打开所在文件夹',
+              attr: { type: 'button' },
+            });
+            revealButton.classList.add('ce-hd-reveal-button');
+            revealButton.addEventListener('click', (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              remote.shell?.showItemInFolder?.(savedFiles[0] || directory);
+            });
+          } catch {
+            /* 路径本身已在提示中显示 */
           }
         }
-
-        progress?.setMessage(`正在编码 PNG…\n保存到：${outputPath}`);
-        const output = await canvasBlob(captureCanvas);
-        await nodeFs.promises.writeFile(outputPath, new Uint8Array(await output.arrayBuffer()));
-
-        const result: HighResExportResult = {
-          path: outputPath,
-          width: plan.width,
-          height: plan.height,
-          scale: plan.scale,
-          tiles: total,
-        };
-        const savedNotice = new Notice(
-          `高清 PNG 已保存：${plan.width.toLocaleString()} × ${plan.height.toLocaleString()} px，${Math.round(plan.scale * 100)}% 清晰度\n${outputPath}`,
-          20000,
-        );
-        try {
-          const revealButton = savedNotice.messageEl.createEl('button', {
-            text: '打开所在文件夹',
-            attr: { type: 'button' },
-          });
-          revealButton.classList.add('ce-hd-reveal-button');
-          revealButton.addEventListener('click', (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            remote.shell?.showItemInFolder?.(outputPath);
-          });
-        } catch {
-          /* 路径本身已在提示中显示 */
-        }
+        if (selectionPlan.mode === 'single') createdSingleFile = '';
         return result;
       } finally {
         if (objectUrl) {
           try {
             URL.revokeObjectURL(objectUrl);
+          } catch {
+            /* ignore */
+          }
+        }
+        if (captureCanvas) {
+          try {
+            captureCanvas.width = 0;
+            captureCanvas.height = 0;
           } catch {
             /* ignore */
           }
@@ -618,7 +947,7 @@ export class HighResExporter {
           canvas.deselectAll?.();
           for (const el of originalSelection) {
             if (isNode(el) && canvas.nodes.get(el.id) === el) canvas.select?.(el);
-          else if (isEdge(el) && canvas.edges.get(el.id) === el) canvas.select?.(el);
+            else if (isEdge(el) && canvas.edges.get(el.id) === el) canvas.select?.(el);
           }
         } catch {
           /* ignore */
@@ -633,9 +962,22 @@ export class HighResExporter {
         }
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('[Canvas Enhancer] high-resolution export', err);
-      new Notice(`高清导出失败：${message}`, 8000);
+      if (err instanceof ExportCancelledError) {
+        new Notice('已取消超清导出，本次生成的半成品已清理', 5000);
+      } else {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error('[tommyuan-canvas-enhancer] high-resolution export', err);
+        new Notice(`超清导出失败：${message}`, 8000);
+      }
+      try {
+        if (createdDirectory && nodeFs?.promises?.rm) {
+          await nodeFs.promises.rm(createdDirectory, { recursive: true, force: true });
+        } else if (createdSingleFile && nodeFs?.promises?.rm) {
+          await nodeFs.promises.rm(createdSingleFile, { force: true });
+        }
+      } catch {
+        /* 清理失败不遮盖原始错误 */
+      }
       return null;
     } finally {
       // 取消保存对话框、未选择节点等提前返回也必须释放锁，否则后续会误报“正在导出”。

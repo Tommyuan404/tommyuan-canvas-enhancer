@@ -3,6 +3,7 @@ import type { KeymapEventHandler, Scope } from 'obsidian';
 import type CanvasEnhancerPlugin from '../main';
 import {
   CanvasBounds,
+  CanvasElement,
   CanvasEdgeLike,
   CanvasInteractionLayer,
   CanvasLike,
@@ -66,6 +67,7 @@ import {
   NATIVE_MIN_ZOOM,
   needsNativeZoomBypass,
 } from './zoom';
+import { collectMarqueeEdges, MarqueeRect } from './marquee-edges';
 
 type AnyFn = (...args: unknown[]) => unknown;
 
@@ -141,6 +143,13 @@ export interface CanvasState {
   origZoomToBbox?: AnyFn | null;
   origObjectSnapDistance?: number | null;
   connectionSnapPatched?: boolean;
+  /** 框选连线：原生 handleDragToSelect / selectAll / setDragging 的可恢复引用。 */
+  origHandleDragToSelect?: AnyFn | null;
+  origSelectAll?: AnyFn | null;
+  origSetDragging?: AnyFn | null;
+  origMarqueeGetIntersectingNodes?: AnyFn | null;
+  /** 正在进行的原生空白处拖框；仅在鼠标按住拖框期间存在。 */
+  marqueeEdgeDrag?: MarqueeEdgeDragState | null;
   extendedZoomBypass: boolean;
   wheelTarget?: EventTarget | null;
   wheelHandler?: ((ev: Event) => void) | null;
@@ -178,6 +187,14 @@ interface PatchedMethod {
   proto: PatchableProto;
   name: string;
   orig: AnyFn;
+}
+
+interface MarqueeEdgeDragState {
+  additive: boolean;
+  /** 原生按下鼠标前保存的选择集合；Shift 减选与取消框选都按它切换 / 恢复。 */
+  originalSelection: Set<CanvasElement>;
+  /** 原生拖框回调最近一次交给 nodeIndex 的世界坐标矩形。 */
+  rect: MarqueeRect | null;
 }
 
 export class CanvasManager {
@@ -255,6 +272,11 @@ export class CanvasManager {
       origZoomToBbox: null,
       origObjectSnapDistance: null,
       connectionSnapPatched: false,
+      origHandleDragToSelect: null,
+      origSelectAll: null,
+      origSetDragging: null,
+      origMarqueeGetIntersectingNodes: null,
+      marqueeEdgeDrag: null,
       extendedZoomBypass: false,
       wheelTarget: null,
       wheelHandler: null,
@@ -450,6 +472,7 @@ export class CanvasManager {
 
     this.patchExtendedZoom(canvas, state);
     this.patchConnectionSnap(canvas, state);
+    this.patchMarqueeEdgeSelection(canvas, state);
 
     // 滚轮缩放：在视图容器捕获阶段监听，早于画布自身的 wheel 处理
     const wheelTarget: HTMLElement | null =
@@ -1127,6 +1150,37 @@ export class CanvasManager {
         /* ignore */
       }
     }
+    state.marqueeEdgeDrag = null;
+    if (state.origHandleDragToSelect) {
+      try {
+        canvas.handleDragToSelect = state.origHandleDragToSelect;
+      } catch {
+        /* ignore */
+      }
+    }
+    if (state.origSelectAll) {
+      try {
+        canvas.selectAll = state.origSelectAll;
+      } catch {
+        /* ignore */
+      }
+    }
+    if (state.origSetDragging) {
+      try {
+        canvas.setDragging = state.origSetDragging;
+      } catch {
+        /* ignore */
+      }
+    }
+    if (state.origMarqueeGetIntersectingNodes) {
+      try {
+        canvas.getIntersectingNodes = state.origMarqueeGetIntersectingNodes as (
+          bbox: CanvasBounds,
+        ) => CanvasNodeLike[];
+      } catch {
+        /* ignore */
+      }
+    }
     if (state.origAddEdge) {
       try {
         canvas.addEdge = state.origAddEdge;
@@ -1302,6 +1356,129 @@ export class CanvasManager {
     } catch (err) {
       this.reportError(err);
     }
+  }
+
+  /* ----------------------- 框选时同时选中碰到的连线 ----------------------- */
+
+  /**
+   * 原生 handleDragToSelect 每次指针移动都只调用 getIntersectingNodes(rect)，
+   * 再把结果交给 selectAll；因此连线永远不会进入拖框选择集合。
+   * 这里保留原生整套拖框（包括自动平移、Shift 切换、Mod 拖框创建等），只做三处薄包装：
+   * 1. 记录原生本次拖框传给空间索引的世界坐标矩形；
+   * 2. 在 selectAll 写入 selection 前，补入与矩形相碰的可见连线；
+   * 3. 拖框结束时清空临时状态。关闭开关时全部原样透传。
+   */
+  private patchMarqueeEdgeSelection(canvas: CanvasLike, state: CanvasState): void {
+    const origHandleDrag = canvas.handleDragToSelect?.bind(canvas);
+    const origSelectAll = canvas.selectAll?.bind(canvas);
+    const origSetDragging = canvas.setDragging?.bind(canvas);
+    const origGetNodes = canvas.getIntersectingNodes?.bind(canvas);
+    if (
+      typeof origHandleDrag !== 'function' ||
+      typeof origSelectAll !== 'function' ||
+      typeof origSetDragging !== 'function' ||
+      typeof origGetNodes !== 'function'
+    ) {
+      return;
+    }
+    state.origHandleDragToSelect = origHandleDrag as unknown as AnyFn;
+    state.origSelectAll = origSelectAll as unknown as AnyFn;
+    state.origSetDragging = origSetDragging as unknown as AnyFn;
+    state.origMarqueeGetIntersectingNodes = origGetNodes as unknown as AnyFn;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- Native callbacks need a stable manager reference.
+    const manager = this;
+
+    canvas.handleDragToSelect = function (
+      this: CanvasLike,
+      ev: PointerEvent,
+      additive: boolean,
+      originalSelection: Set<CanvasElement>,
+    ) {
+      const current = manager.states.get(this);
+      if (current) {
+        current.marqueeEdgeDrag =
+          manager.plugin.settings.enableMarqueeSelectEdges !== false
+            ? {
+                additive: !!additive,
+                originalSelection:
+                  originalSelection instanceof Set ? originalSelection : new Set(this.selection),
+                rect: null,
+              }
+            : null;
+      }
+      try {
+        return origHandleDrag.call(this, ev, additive, originalSelection);
+      } catch (err) {
+        if (current) current.marqueeEdgeDrag = null;
+        throw err;
+      }
+    };
+
+    canvas.getIntersectingNodes = function (
+      this: CanvasLike,
+      bbox: CanvasBounds,
+    ): CanvasNodeLike[] {
+      const nodes = origGetNodes(bbox);
+      try {
+        const drag = manager.states.get(this)?.marqueeEdgeDrag;
+        if (drag && bbox) {
+          drag.rect = {
+            minX: bbox.minX,
+            minY: bbox.minY,
+            maxX: bbox.maxX,
+            maxY: bbox.maxY,
+          };
+        }
+      } catch (err) {
+        manager.reportError(err);
+      }
+      return nodes;
+    };
+
+    canvas.selectAll = function (
+      this: CanvasLike,
+      selection?: Set<CanvasElement>,
+      ...rest: unknown[]
+    ) {
+      const drag = manager.states.get(this)?.marqueeEdgeDrag;
+      let finalSelection = selection;
+      try {
+        if (
+          drag &&
+          drag.rect &&
+          selection instanceof Set &&
+          // 原生取消拖框时会把最初的 selection 原样传回；此时只恢复，不叠加连线。
+          selection !== drag.originalSelection &&
+          manager.plugin.settings.enableMarqueeSelectEdges !== false
+        ) {
+          const next = new Set<CanvasElement>(selection);
+          if (drag.additive) {
+            // Shift 框选与原生的对称差语义一致：未碰到的原有选中项保留，碰到则切换。
+            for (const element of drag.originalSelection) {
+              if (isEdge(element) && this.edges.get(element.id) === element) next.add(element);
+            }
+          }
+          for (const edge of collectMarqueeEdges(this, drag.rect)) {
+            if (drag.additive && drag.originalSelection.has(edge)) next.delete(edge);
+            else next.add(edge);
+          }
+          finalSelection = next;
+        }
+      } catch (err) {
+        manager.reportError(err);
+        finalSelection = selection;
+      }
+      return (origSelectAll as unknown as AnyFn).call(this, finalSelection, ...rest);
+    };
+
+    canvas.setDragging = function (this: CanvasLike, dragging: boolean) {
+      const result = origSetDragging.call(this, dragging);
+      if (!dragging) {
+        const current = manager.states.get(this);
+        if (current?.marqueeEdgeDrag) current.marqueeEdgeDrag = null;
+      }
+      return result;
+    };
   }
 
   /* ----------------------- 越过原生缩放下限 ----------------------- */
@@ -1868,7 +2045,7 @@ export class CanvasManager {
   private reportError(err: unknown): void {
     if (this.errorCount < 5) {
       this.errorCount++;
-      console.error('[Canvas Enhancer]', err);
+      console.error('[tommyuan-canvas-enhancer]', err);
     }
   }
 
@@ -2371,6 +2548,21 @@ export class CanvasManager {
     const state = this.states.get(canvas);
     const wrapper = canvas.wrapperEl;
     if (!state || !wrapper) return;
+    // 超清导出期间临时移除了领域模式的标题浮层与透明度，保证导出的始终是
+    // 白板原始内容，而不是某个缩放档位下的领域视图。导出结束后下一帧自动恢复。
+    if (wrapper.classList.contains('ce-hd-exporting')) {
+      this.stopDomainWatch(canvas);
+      if (
+        state.domainActive ||
+        state.domainLayer ||
+        state.domainReleaseTimer != null ||
+        wrapper.classList.contains('ce-domain-active') ||
+        wrapper.classList.contains('ce-domain-coexist-active')
+      ) {
+        this.cleanupDomainMarkup(canvas, state);
+      }
+      return;
+    }
     const settings = this.plugin.settings;
     if (normalizeDomainModeDisplay(settings.domainModeDisplay) === 'coexist') {
       this.syncDomainCoexistMode(canvas, state, wrapper);

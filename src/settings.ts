@@ -27,6 +27,11 @@ import {
 } from './canvas/group-padding';
 import { normalizeExportFolder } from './features/high-res-export';
 import {
+  DEFAULT_HD_EXPORT_QUALITY,
+  HD_EXPORT_QUALITY_VALUES,
+  normalizeHdExportQuality,
+} from './features/high-res-export-plan';
+import {
   DEFAULT_TOOLBAR_ORDER,
   moveToolbarAction,
   normalizeToolbarOrder,
@@ -81,7 +86,9 @@ export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   domainModeMaxFontSize: DOMAIN_MODE_DEFAULT_MAX_FONT,
   hdExportFolder: '',
   hdExportFileName: 'Pasted image {yyyyMMddHHmmss}',
+  hdExportQuality: DEFAULT_HD_EXPORT_QUALITY,
   inheritEdgeColor: true,
+  enableMarqueeSelectEdges: true,
   enableAltClickMove: true,
   enableEnhancedConnectionSnap: true,
   enableCustomColors: true,
@@ -137,7 +144,7 @@ function bindDomainNumberInput(options: DomainNumberInputOptions): void {
     if (next === getValue()) return;
     options.setValue(next);
     void options.save().catch((err: unknown) => {
-      console.error('[Canvas Enhancer] domain mode number input', err);
+      console.error('[tommyuan-canvas-enhancer] domain mode number input', err);
     });
   });
 }
@@ -209,7 +216,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       settings.toolbarOrder = normalizeToolbarOrder(next);
       renderToolbarOrder();
       void save().catch((err: unknown) => {
-        console.error('[Canvas Enhancer] toolbar order', err);
+      console.error('[tommyuan-canvas-enhancer] toolbar order', err);
       });
     };
 
@@ -579,6 +586,16 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
         }),
       );
 
+    new Setting(containerEl)
+      .setName(t.marqueeSelectEdges.name)
+      .setDesc(t.marqueeSelectEdges.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.enableMarqueeSelectEdges !== false).onChange(async (value) => {
+          settings.enableMarqueeSelectEdges = value;
+          await save();
+        }),
+      );
+
     /* ---------------- 小地图 ---------------- */
     new Setting(containerEl).setName(t.minimapHeading).setHeading();
 
@@ -870,6 +887,21 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
             await save();
           });
         text.inputEl.addClass('ce-export-name-input');
+      });
+
+    new Setting(containerEl)
+      .setName(t.highResExportQuality.name)
+      .setDesc(t.highResExportQuality.desc)
+      .addDropdown((dropdown) => {
+        for (const quality of HD_EXPORT_QUALITY_VALUES) {
+          dropdown.addOption(quality, t.highResExportQuality.options[quality]);
+        }
+        dropdown
+          .setValue(normalizeHdExportQuality(settings.hdExportQuality))
+          .onChange(async (value) => {
+            settings.hdExportQuality = normalizeHdExportQuality(value);
+            await save();
+          });
       });
 
     /* ---------------- 对齐快捷键 ---------------- */

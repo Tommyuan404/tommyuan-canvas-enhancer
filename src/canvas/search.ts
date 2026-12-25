@@ -1373,7 +1373,7 @@ export class CanvasSearchPanel {
             try {
               await this.plugin.saveSettings();
             } catch (err) {
-              console.error('[Canvas Enhancer] save search scope', err);
+      console.error('[tommyuan-canvas-enhancer] save search scope', err);
             }
             this.updateScopeLabel();
             this.onQueryChanged();

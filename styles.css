@@ -723,6 +723,17 @@
   margin-top: 6px;
 }
 
+.ce-hd-cancel-button {
+  display: inline-block;
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+.ce-hd-cancel-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 /* =====================================================================
    小地图（右侧下方悬浮概览；可点击、拖动、折叠）
    ===================================================================== */

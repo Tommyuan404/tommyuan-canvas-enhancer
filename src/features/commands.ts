@@ -92,7 +92,7 @@ export function registerCommands(plugin: CanvasEnhancerPlugin): void {
 
   plugin.addCommand({
     id: 'export-selection-hd',
-    name: '高清导出所选节点为 PNG（最高 2 倍）',
+    name: '超清导出所选节点为 PNG（最高 4 倍，超大选区自动分幅）',
     checkCallback: (checking: boolean) => {
       const canvas = plugin.manager.getActiveCanvas();
       if (!canvas) return false;
