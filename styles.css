@@ -3,6 +3,39 @@
    ===================================================================== */
 
 /* ---------------------------------------------------------------------
+   白板统一字体：只覆盖画布里的文字，不改变字号、字重、颜色或排版属性。
+   变量只设置在启用了自定义字体的 .canvas-wrapper 上；控件栏、侧栏、菜单
+   和插件自己的搜索 / 小地图 / 缩放读数不在作用范围内。
+   --------------------------------------------------------------------- */
+.canvas-wrapper.ce-canvas-custom-font .canvas-node,
+.canvas-wrapper.ce-canvas-custom-font .canvas-node *:not(mjx-container):not(mjx-container *),
+.canvas-wrapper.ce-canvas-custom-font .canvas-path-label-wrapper,
+.canvas-wrapper.ce-canvas-custom-font .canvas-path-label-wrapper *,
+.canvas-wrapper.ce-canvas-custom-font .ce-domain-group-title,
+.canvas-wrapper.ce-canvas-custom-font .ce-domain-group-title * {
+  font-family: var(--ce-canvas-font-family) !important;
+}
+
+/* 数学公式的字形由 MathJax 专用字体排印；自定义正文字体时保持公式不变。 */
+
+/* ---------------------------------------------------------------------
+   节点底色加深
+   只给普通节点的背景容器铺一层不透明、按节点原生颜色与主题背景混合的底色。
+   不改白板背景、分组外框、文字颜色、边框样式、连线或图片本身；开关关闭或
+   强度为 0 时 wrapper 上不带 ce-node-bg-boost，原生规则完全接管。
+   --------------------------------------------------------------------- */
+.canvas-wrapper.ce-node-bg-boost .canvas-node:not(.canvas-node-group):not(.is-dummy) > .canvas-node-container {
+  background-color: color-mix(in srgb, var(--canvas-color) var(--ce-node-bg-mix, 0%), var(--background-primary)) !important;
+}
+
+/* 暗色主题的未设色普通节点单独处理：不再混入灰色，而是按强度直接向纯黑 #000000 靠拢。
+   70 → 70% 纯黑 + 30% 原生主题底色；100 → 纯黑；0 或关闭时不带类名，完全原生。
+   彩色节点带 is-themed，仍使用上面的节点色增强规则；亮色主题也不走这条纯黑规则。 */
+.theme-dark .canvas-wrapper.ce-node-bg-boost .canvas-node:not(.canvas-node-group):not(.is-dummy):not(.is-themed) > .canvas-node-container {
+  background-color: color-mix(in srgb, #000000 var(--ce-node-bg-black-mix, 0%), var(--background-primary)) !important;
+}
+
+/* ---------------------------------------------------------------------
    节点形状（正圆形使用 border-radius，菱形 / 六边形使用 clip-path）
    --------------------------------------------------------------------- */
 .canvas-node[data-ce-shape="circle"] > .canvas-node-container {
@@ -288,6 +321,139 @@
   cursor: pointer;
 }
 
+/* ---------------------------------------------------------------------
+   白板统一字体设置卡片
+   标题与简短说明占满整行，控件在下方左对齐排成工具栏，底部显示文件夹状态。
+   这样三个较宽的控件不会再挤压说明文字形成狭长的一列。
+   --------------------------------------------------------------------- */
+.setting-item.ce-canvas-font-setting {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.ce-canvas-font-setting > .setting-item-info {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.ce-canvas-font-setting > .setting-item-info > .setting-item-name {
+  margin: 0;
+  color: var(--text-normal);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.ce-canvas-font-setting > .setting-item-info > .setting-item-description {
+  max-width: 100%;
+  margin-top: 3px;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small, 13px);
+  line-height: 1.65;
+}
+
+.setting-item.ce-canvas-font-setting > .setting-item-control {
+  width: 100%;
+  min-width: 0;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+/* 字体下拉框保持 180px，不受 Obsidian 下拉组件默认最小宽度影响。 */
+.setting-item-control select.ce-canvas-font-select.dropdown {
+  flex: 0 0 auto;
+  width: min(180px, 26vw) !important;
+  min-width: 0 !important;
+  max-width: min(180px, 26vw) !important;
+  height: 32px;
+}
+
+.ce-canvas-font-setting > .setting-item-control > button {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--button-radius, 8px);
+  font-size: var(--font-ui-small, 13px);
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+/* 主要操作：导入字体；次要操作：打开字体文件夹。 */
+.ce-canvas-font-setting > .setting-item-control > button.ce-canvas-font-import {
+  border: 1px solid transparent;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.ce-canvas-font-setting > .setting-item-control > button.ce-canvas-font-import:hover:not(:disabled) {
+  background: var(--interactive-accent-hover);
+}
+
+.ce-canvas-font-setting > .setting-item-control > button.ce-canvas-font-open-folder {
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.ce-canvas-font-setting > .setting-item-control > button.ce-canvas-font-open-folder:hover:not(:disabled) {
+  border-color: var(--background-modifier-border-hover);
+  background: var(--background-modifier-hover);
+}
+
+.ce-canvas-font-setting > .setting-item-control > button:disabled {
+  opacity: 0.6;
+}
+
+/* 文件夹实时状态：空文件夹为中性灰点，检测到可选字体为绿色，不可访问为错误色。 */
+.ce-canvas-font-folder-status {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 7px;
+  padding-top: 1px;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller, 12px);
+  line-height: 1.5;
+}
+
+.ce-canvas-font-folder-status::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+.ce-canvas-font-folder-status[data-state="available"] {
+  color: var(--text-muted);
+}
+
+.ce-canvas-font-folder-status[data-state="available"]::before {
+  background: var(--color-green, #4caf50);
+}
+
+.ce-canvas-font-folder-status[data-state="unavailable"] {
+  color: var(--text-error);
+}
+
+.ce-canvas-font-folder-status[data-state="unavailable"]::before {
+  background: var(--text-error);
+}
+
+.ce-canvas-font-file-input {
+  display: none;
+}
+
 /* 对齐快捷键设置 */
 .ce-shortcut-input {
   width: 140px;
@@ -420,9 +586,41 @@
   cursor: default;
 }
 
+/* 白板右侧控制栏自定义：隐藏的眼睛按钮、已隐藏标记与禁用状态 */
+.ce-right-sidebar-order-list.is-disabled {
+  opacity: 0.55;
+}
+
+.ce-right-sidebar-order-list.is-disabled .ce-right-sidebar-order-item {
+  cursor: default;
+}
+
+.ce-right-sidebar-order-item.is-hidden:not(.is-dragging) {
+  opacity: 0.62;
+}
+
+.ce-right-sidebar-order-item.is-hidden .ce-toolbar-order-label {
+  color: var(--text-muted);
+}
+
+.ce-right-sidebar-hidden-tag {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.ce-right-sidebar-order-controls .ce-right-sidebar-visibility.is-hidden {
+  color: var(--text-faint);
+}
+
 /* ---------------------------------------------------------------------
    样式面板
-   --------------------------------------------------------------------- */
+    --------------------------------------------------------------------- */
 .canvas-menu .canvas-submenu.ce-panel {
   box-sizing: border-box;
   width: 320px;
@@ -1420,4 +1618,49 @@
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
+}
+
+/* 添加笔记自动全貌：外框按编辑器行宽标准换算成 Canvas 卡片宽度（700px → 753px），
+   内部正文列固定为该节点创建时保存的真实编辑器限制行宽，居中排版，换行位置与真正笔记一致。 */
+.canvas-node.ce-note-editor-line-width .markdown-preview-view .markdown-preview-sizer {
+  width: var(--ce-note-editor-line-width) !important;
+  max-width: 100% !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+
+/* =====================================================================
+   白板添加按钮移到右侧控制栏
+   ===================================================================== */
+/* 三个按钮移入控制栏后，原生底部菜单已空，隐藏以免保留占位或背景。 */
+.canvas-wrapper.ce-sidebar-add-controls-moved > .canvas-card-menu {
+  display: none !important;
+}
+
+/* 新控制组沿用原生 canvas-control-group / canvas-control-item 的尺寸、阴影、悬停与边框；
+   这里只声明它拥有原生一样可拖动的指针提示，不覆盖图标大小。 */
+.canvas-controls > .ce-canvas-add-controls {
+  display: flex;
+}
+
+.ce-canvas-add-controls > .ce-canvas-add-item,
+.ce-right-sidebar-custom-group > .ce-canvas-add-item {
+  cursor: grab;
+}
+
+.ce-canvas-add-controls > .ce-canvas-add-item:active,
+.ce-right-sidebar-custom-group > .ce-canvas-add-item:active {
+  cursor: grabbing;
+}
+
+/* 自定义排序时，被隐藏的单项和不参与布局的原生源分组完全不占位。 */
+.ce-right-control-hidden,
+.ce-right-control-source-hidden {
+  display: none !important;
+}
+
+/* 移动端原生隐藏底部创建菜单时，不在右侧栏额外显示这组按钮。 */
+.is-phone .ce-canvas-add-controls,
+.is-phone .ce-right-sidebar-add-run {
+  display: none;
 }

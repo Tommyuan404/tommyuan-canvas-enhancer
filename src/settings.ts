@@ -1,9 +1,23 @@
-import { App, getLanguage, PluginSettingTab, Setting, setIcon } from 'obsidian';
-import type { SettingDefinitionItem, SliderComponent } from 'obsidian';
+import { App, getLanguage, Notice, PluginSettingTab, Setting, setIcon } from 'obsidian';
+import type { ButtonComponent, DropdownComponent, SettingDefinitionItem, SliderComponent } from 'obsidian';
 import type CanvasEnhancerPlugin from './main';
-import { CanvasEnhancerSettings, ToolbarActionId } from './types';
+import { CanvasEnhancerSettings, RightSidebarControlId, ToolbarActionId } from './types';
 import { DEFAULT_CUSTOM_COLORS, parseColorList } from './utils/colors';
 import { ALIGN_ACTIONS, normalizeShortcutSequence } from './canvas/align';
+import { normalizeCanvasFontFamily } from './canvas/canvas-font';
+import {
+  NODE_BACKGROUND_DEFAULT_STRENGTH,
+  NODE_BACKGROUND_MAX_STRENGTH,
+  NODE_BACKGROUND_MIN_STRENGTH,
+  normalizeNodeBackgroundStrength,
+} from './canvas/node-background';
+import {
+  IMPORTED_FONT_FILE_ACCEPT,
+  MAX_IMPORTED_FONT_FILE_BYTES,
+  normalizeCanvasFontFile,
+  quoteCssFontFamily,
+} from './canvas/canvas-font-library';
+import type { ImportedFontFailureCode } from './canvas/canvas-font-library';
 import {
   DOMAIN_MODE_DEFAULT_COEXIST_OPACITY,
   DOMAIN_MODE_DEFAULT_MAX_FONT,
@@ -37,6 +51,15 @@ import {
   normalizeToolbarOrder,
 } from './toolbar-order';
 import {
+  DEFAULT_RIGHT_SIDEBAR_HIDDEN,
+  DEFAULT_RIGHT_SIDEBAR_ORDER,
+  isDefaultRightSidebarLayout,
+  moveRightSidebarControl,
+  normalizeRightSidebarHidden,
+  normalizeRightSidebarOrder,
+  toggleRightSidebarHidden,
+} from './right-sidebar-order';
+import {
   normalizeSettingsLanguage,
   resolveSettingsLanguage,
   SETTINGS_TEXT,
@@ -49,6 +72,10 @@ const DEFAULT_ALIGN_SHORTCUTS = Object.fromEntries(
 export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   language: 'auto',
   toolbarOrder: [...DEFAULT_TOOLBAR_ORDER],
+  canvasFontFamily: '',
+  canvasFontFile: '',
+  enableNodeBackground: true,
+  nodeBackgroundStrength: NODE_BACKGROUND_DEFAULT_STRENGTH,
   enableNodeStyles: true,
   enableEdgeStyles: true,
   enableMinimap: true,
@@ -64,6 +91,7 @@ export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   enableTidy: true,
   enableQuickGroup: true,
   enableCustomGroupPadding: true,
+  ignoreEdgesWhenGrouping: true,
   groupPadding: DEFAULT_GROUP_PADDING,
   enableBlankGroupName: true,
   enableGroupFrameRename: true,
@@ -76,6 +104,12 @@ export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   wheelZoomInvert: false,
   enableExtendedZoomOut: true,
   enableZoomIndicator: true,
+  enableEscOverview: true,
+  enableSidebarAddControls: true,
+  enableRightSidebarCustomization: true,
+  enableAutoFitNoteNodes: true,
+  rightSidebarOrder: [...DEFAULT_RIGHT_SIDEBAR_ORDER],
+  rightSidebarHidden: [...DEFAULT_RIGHT_SIDEBAR_HIDDEN],
   enableDomainMode: true,
   domainModeDisplay: 'original',
   domainModeCoexistOpacity: DOMAIN_MODE_DEFAULT_COEXIST_OPACITY,
@@ -319,6 +353,99 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
     /* ---------------- 样式 ---------------- */
     new Setting(containerEl).setName(t.styleEnhancements).setHeading();
 
+    let canvasFontSelectEl: HTMLSelectElement | null = null;
+    const canvasFontSetting = new Setting(containerEl)
+      .setClass('ce-canvas-font-setting')
+      .setName(t.canvasFont.name)
+      .setDesc(t.canvasFont.desc)
+      .addDropdown((dropdown) => {
+        canvasFontSelectEl = dropdown.selectEl;
+        dropdown.selectEl.addClass('ce-canvas-font-select');
+        this.bindCanvasFontDropdown(dropdown);
+      })
+      .addButton((button) => {
+        button
+          .setClass('ce-canvas-font-import')
+          .setButtonText(t.canvasFontImport)
+          .setTooltip(t.canvasFontImportTooltip)
+          .onClick(() => {
+            this.pickImportedFontFile(button, (fileName) => {
+              if (canvasFontSelectEl) this.populateCanvasFontDropdown(canvasFontSelectEl, fileName);
+            });
+          });
+      })
+      .addButton((button) => {
+        button
+          .setClass('ce-canvas-font-open-folder')
+          .setButtonText(t.canvasFontOpenFolder)
+          .setTooltip(t.canvasFontOpenFolderTooltip)
+          .onClick(() => {
+            void this.openCanvasFontFolder();
+          });
+      });
+    // 卡片底部一行实时状态：文件夹为空 / 已找到多少款字体 / 当前环境不可用。
+    canvasFontSetting.settingEl.createDiv({
+      cls: 'ce-canvas-font-folder-status',
+      attr: { 'aria-live': 'polite' },
+    });
+    if (canvasFontSelectEl) this.populateCanvasFontDropdown(canvasFontSelectEl);
+
+    new Setting(containerEl)
+      .setClass('ce-node-bg-toggle-setting')
+      .setName(t.nodeBackground.name)
+      .setDesc(t.nodeBackground.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.enableNodeBackground).onChange(async (value) => {
+          settings.enableNodeBackground = value;
+          await save();
+        }),
+      );
+
+    let nodeBackgroundSlider: SliderComponent | null = null;
+    let nodeBackgroundNumberInput: HTMLInputElement | null = null;
+    const nodeBackgroundStrengthSetting = new Setting(containerEl)
+      .setClass('ce-node-bg-strength-setting')
+      .setName(t.nodeBackgroundStrength.name)
+      .setDesc(t.nodeBackgroundStrength.desc)
+      .addSlider((slider) => {
+        nodeBackgroundSlider = slider;
+        slider
+          .setLimits(
+            NODE_BACKGROUND_MIN_STRENGTH,
+            NODE_BACKGROUND_MAX_STRENGTH,
+            1,
+          )
+          .setValue(normalizeNodeBackgroundStrength(settings.nodeBackgroundStrength))
+          .onChange(async (value) => {
+            settings.nodeBackgroundStrength = normalizeNodeBackgroundStrength(value);
+            if (nodeBackgroundNumberInput) {
+              nodeBackgroundNumberInput.value = String(settings.nodeBackgroundStrength);
+            }
+            await save();
+          });
+      })
+      .addText((text) => {
+        nodeBackgroundNumberInput = text.inputEl;
+        bindDomainNumberInput({
+          inputEl: text.inputEl,
+          min: NODE_BACKGROUND_MIN_STRENGTH,
+          max: NODE_BACKGROUND_MAX_STRENGTH,
+          ariaLabel: t.nodeBackgroundStrength.name,
+          getSlider: () => nodeBackgroundSlider,
+          getValue: () => settings.nodeBackgroundStrength,
+          setValue: (value) => {
+            settings.nodeBackgroundStrength = value;
+          },
+          normalize: normalizeNodeBackgroundStrength,
+          save,
+        });
+      });
+    nodeBackgroundStrengthSetting.controlEl.addClass('ce-domain-setting-control');
+    nodeBackgroundStrengthSetting.controlEl.createSpan({
+      cls: 'ce-domain-setting-unit',
+      text: '%',
+    });
+
     new Setting(containerEl)
       .setName(t.nodeStyles.name)
       .setDesc(t.nodeStyles.desc)
@@ -416,6 +543,16 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       .addToggle((toggle) =>
         toggle.setValue(settings.enableCustomGroupPadding !== false).onChange(async (value) => {
           settings.enableCustomGroupPadding = value;
+          await save();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName(t.ignoreEdgesWhenGrouping.name)
+      .setDesc(t.ignoreEdgesWhenGrouping.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.ignoreEdgesWhenGrouping !== false).onChange(async (value) => {
+          settings.ignoreEdgesWhenGrouping = value;
           await save();
         }),
       );
@@ -622,6 +759,208 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
         }),
       );
 
+    /* ---------------- 白板右侧控制栏 ---------------- */
+    new Setting(containerEl).setName(t.canvasControlsHeading).setHeading();
+
+    new Setting(containerEl)
+      .setName(t.sidebarAddControls.name)
+      .setDesc(t.sidebarAddControls.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.enableSidebarAddControls !== false).onChange(async (value) => {
+          settings.enableSidebarAddControls = value;
+          await save();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName(t.rightSidebarCustomization.name)
+      .setDesc(t.rightSidebarCustomization.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.enableRightSidebarCustomization !== false).onChange(async (value) => {
+          settings.enableRightSidebarCustomization = value;
+          renderRightSidebarOrder();
+          await save();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName(t.autoFitNoteNodes.name)
+      .setDesc(t.autoFitNoteNodes.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.enableAutoFitNoteNodes !== false).onChange(async (value) => {
+          settings.enableAutoFitNoteNodes = value;
+          await save();
+        }),
+      );
+
+    const rightSidebarListEl = containerEl.createDiv({
+      cls: 'ce-toolbar-order-list ce-right-sidebar-order-list',
+      attr: { role: 'list', 'aria-label': t.rightSidebarCustomization.name },
+    });
+    const rightSidebarFooterEl = containerEl.createDiv({
+      cls: 'ce-toolbar-order-footer ce-right-sidebar-order-footer',
+    });
+    const rightSidebarResetButton = rightSidebarFooterEl.createEl('button', {
+      cls: 'ce-toolbar-order-reset ce-right-sidebar-order-reset',
+      text: t.rightSidebarReset,
+      attr: { type: 'button' },
+    });
+    let draggedRightSidebarId: RightSidebarControlId | null = null;
+
+    const updateRightSidebarLayout = (
+      nextOrder: readonly RightSidebarControlId[],
+      nextHidden: readonly RightSidebarControlId[],
+    ): void => {
+      settings.rightSidebarOrder = normalizeRightSidebarOrder(nextOrder);
+      settings.rightSidebarHidden = normalizeRightSidebarHidden(nextHidden);
+      renderRightSidebarOrder();
+      void save().catch((err: unknown) => {
+        console.error('[tommyuan-canvas-enhancer] right sidebar controls', err);
+      });
+    };
+
+    function renderRightSidebarOrder(): void {
+      rightSidebarListEl.empty();
+      const enabled = settings.enableRightSidebarCustomization !== false;
+      const order = normalizeRightSidebarOrder(settings.rightSidebarOrder);
+      const hidden = normalizeRightSidebarHidden(settings.rightSidebarHidden);
+      const hiddenSet = new Set<RightSidebarControlId>(hidden);
+      rightSidebarListEl.classList.toggle('is-disabled', !enabled);
+      rightSidebarListEl.setAttribute('aria-disabled', String(!enabled));
+      rightSidebarResetButton.disabled = !enabled || isDefaultRightSidebarLayout(order, hidden);
+
+      order.forEach((controlId, index) => {
+        const label = t.rightSidebarItems[controlId];
+        const isHidden = hiddenSet.has(controlId);
+        const item = rightSidebarListEl.createDiv({
+          cls:
+            'ce-toolbar-order-item ce-right-sidebar-order-item' +
+            (isHidden ? ' is-hidden' : '') +
+            (enabled ? '' : ' is-customization-off'),
+          attr: {
+            role: 'listitem',
+            draggable: enabled ? 'true' : 'false',
+            'data-right-sidebar-control': controlId,
+            'data-hidden': isHidden ? 'true' : 'false',
+          },
+        });
+        const handle = item.createSpan({
+          cls: 'ce-toolbar-order-handle ce-right-sidebar-order-handle',
+          attr: { 'aria-hidden': 'true' },
+        });
+        setIcon(handle, 'lucide-grip-vertical');
+        item.createSpan({ cls: 'ce-toolbar-order-label', text: label });
+        if (isHidden) {
+          item.createSpan({
+            cls: 'ce-right-sidebar-hidden-tag',
+            text: t.rightSidebarHiddenTag,
+          });
+        }
+        const controls = item.createDiv({
+          cls: 'ce-toolbar-order-controls ce-right-sidebar-order-controls',
+        });
+
+        const up = controls.createEl('button', {
+          cls: 'clickable-icon ce-toolbar-order-btn ce-toolbar-order-up',
+          attr: {
+            type: 'button',
+            'aria-label': `${t.toolbarMoveUp} — ${label}`,
+            'data-tooltip-position': 'top',
+          },
+        });
+        setIcon(up, 'lucide-arrow-up');
+        up.disabled = !enabled || index === 0;
+        up.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (!enabled || index <= 0) return;
+          updateRightSidebarLayout(moveRightSidebarControl(order, controlId, index - 1), hidden);
+        });
+
+        const down = controls.createEl('button', {
+          cls: 'clickable-icon ce-toolbar-order-btn ce-toolbar-order-down',
+          attr: {
+            type: 'button',
+            'aria-label': `${t.toolbarMoveDown} — ${label}`,
+            'data-tooltip-position': 'top',
+          },
+        });
+        setIcon(down, 'lucide-arrow-down');
+        down.disabled = !enabled || index === order.length - 1;
+        down.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (!enabled || index >= order.length - 1) return;
+          updateRightSidebarLayout(moveRightSidebarControl(order, controlId, index + 1), hidden);
+        });
+
+        const visibility = controls.createEl('button', {
+          cls:
+            'clickable-icon ce-toolbar-order-btn ce-right-sidebar-visibility' +
+            (isHidden ? ' is-hidden' : ''),
+          attr: {
+            type: 'button',
+            'aria-label': `${isHidden ? t.rightSidebarShow : t.rightSidebarHide} — ${label}`,
+            'aria-pressed': String(isHidden),
+            'data-tooltip-position': 'top',
+          },
+        });
+        setIcon(visibility, isHidden ? 'lucide-eye-off' : 'lucide-eye');
+        visibility.disabled = !enabled;
+        visibility.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (!enabled) return;
+          updateRightSidebarLayout(order, toggleRightSidebarHidden(hidden, controlId));
+        });
+
+        item.addEventListener('dragstart', (ev) => {
+          if (!enabled) {
+            ev.preventDefault();
+            return;
+          }
+          draggedRightSidebarId = controlId;
+          item.classList.add('is-dragging');
+          if (ev.dataTransfer) {
+            ev.dataTransfer.effectAllowed = 'move';
+            ev.dataTransfer.setData('text/plain', controlId);
+          }
+        });
+        item.addEventListener('dragend', () => {
+          draggedRightSidebarId = null;
+          item.classList.remove('is-dragging');
+          rightSidebarListEl
+            .querySelectorAll('.is-drag-over')
+            .forEach((el) => el.classList.remove('is-drag-over'));
+        });
+        item.addEventListener('dragover', (ev) => {
+          if (!enabled || !draggedRightSidebarId || draggedRightSidebarId === controlId) return;
+          ev.preventDefault();
+          if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+          item.classList.add('is-drag-over');
+        });
+        item.addEventListener('dragleave', () => item.classList.remove('is-drag-over'));
+        item.addEventListener('drop', (ev) => {
+          ev.preventDefault();
+          if (!enabled) return;
+          const raw = draggedRightSidebarId ?? ev.dataTransfer?.getData('text/plain') ?? '';
+          const sourceId = order.find((id) => id === raw);
+          draggedRightSidebarId = null;
+          if (!sourceId || sourceId === controlId) {
+            item.classList.remove('is-drag-over');
+            return;
+          }
+          updateRightSidebarLayout(moveRightSidebarControl(order, sourceId, index), hidden);
+        });
+      });
+    }
+
+    rightSidebarResetButton.addEventListener('click', () => {
+      if (settings.enableRightSidebarCustomization === false) return;
+      updateRightSidebarLayout(DEFAULT_RIGHT_SIDEBAR_ORDER, DEFAULT_RIGHT_SIDEBAR_HIDDEN);
+    });
+    renderRightSidebarOrder();
+
     /* ---------------- 滚轮缩放 ---------------- */
     new Setting(containerEl).setName(t.wheelZoomHeading).setHeading();
 
@@ -661,6 +1000,16 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       .addToggle((toggle) =>
         toggle.setValue(settings.enableZoomIndicator !== false).onChange(async (value) => {
           settings.enableZoomIndicator = value;
+          await save();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName(t.escOverview.name)
+      .setDesc(t.escOverview.desc)
+      .addToggle((toggle) =>
+        toggle.setValue(settings.enableEscOverview !== false).onChange(async (value) => {
+          settings.enableEscOverview = value;
           await save();
         }),
       );
@@ -935,6 +1284,243 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
             });
           text.inputEl.addClass('ce-shortcut-input');
         });
+    }
+  }
+
+  private fontUiIsEnglish(): boolean {
+    return resolveSettingsLanguage(this.plugin.settings.language, getLanguage()) === 'en';
+  }
+
+  private fontFailureNotice(code: ImportedFontFailureCode, english: boolean): string {
+    const maxMb = Math.round(MAX_IMPORTED_FONT_FILE_BYTES / (1024 * 1024));
+    const errors: Record<ImportedFontFailureCode, string> = english
+      ? {
+          'unsupported-extension': 'Please choose a .ttf, .otf, .woff, or .woff2 font file.',
+          'too-large': `This font file is larger than ${maxMb} MB and cannot be used.`,
+          empty: 'This font file is empty and cannot be used.',
+          'read-failed': 'The selected font file could not be read. It may have been moved or deleted.',
+          'invalid-font': 'This font could not be recognized. It may be damaged or unsupported.',
+          'storage-failed': 'The plugin could not write to its fonts folder. Check file permissions and try again.',
+        }
+      : {
+          'unsupported-extension': '请选择 .ttf、.otf、.woff 或 .woff2 格式的字体文件。',
+          'too-large': `这个字体文件超过 ${maxMb} MB，无法使用。`,
+          empty: '这个字体文件是空的，无法使用。',
+          'read-failed': '无法读取所选字体文件，它可能已被移动或删除。',
+          'invalid-font': '无法识别这个字体文件，它可能已损坏或不受支持。',
+          'storage-failed': '插件无法写入自己的 fonts 文件夹，请检查该文件夹的读写权限后重试。',
+        };
+    return errors[code];
+  }
+
+  /**
+   * 绑定字体下拉框：每次鼠标按下、键盘聚焦或按键展开前都先同步磁盘列表，
+   * 因此用户在插件 fonts 文件夹里新增、重命名或删除文件后无需重载插件。
+   */
+  private bindCanvasFontDropdown(dropdown: DropdownComponent): void {
+    const select = dropdown.selectEl;
+    dropdown.onChange((value) => {
+      void this.changeCanvasFontSelection(value, select);
+    });
+    const refresh = () => {
+      if (!select.disabled) this.populateCanvasFontDropdown(select);
+    };
+    select.addEventListener('pointerdown', refresh);
+    select.addEventListener('focus', refresh);
+    select.addEventListener('keydown', (ev) => {
+      if (['ArrowDown', 'ArrowUp', ' ', 'Enter', 'Home', 'End'].includes(ev.key)) refresh();
+    });
+  }
+
+  /**
+   * 根据插件 fonts 文件夹当前真实内容重建下拉选项。
+   * 若正在使用的字体文件已被手动删除，会注销已加载字形并恢复原生字体、保存设置。
+   */
+  private populateCanvasFontDropdown(select: HTMLSelectElement, preferredValue?: string): void {
+    const doc = select.ownerDocument;
+    const settings = this.plugin.settings;
+    const english = this.fontUiIsEnglish();
+    const copy = SETTINGS_TEXT[english ? 'en' : 'zh'];
+    const files = this.plugin.fontLibrary.listFontFiles();
+    const addOption = (value: string, label: string) => {
+      const option = doc.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      select.appendChild(option);
+    };
+    const status = select
+      .closest('.ce-canvas-font-setting')
+      ?.querySelector<HTMLElement>('.ce-canvas-font-folder-status');
+    const setStatus = (text: string, state: 'empty' | 'available' | 'unavailable') => {
+      if (!status) return;
+      status.textContent = text;
+      status.dataset.state = state;
+    };
+    select.replaceChildren();
+    addOption('', copy.canvasFontDefaultOption);
+    const folder = this.plugin.fontLibrary.directoryPath;
+    if (folder) select.title = english ? `Font folder: ${folder}` : `字体文件夹：${folder}`;
+    if (files === null) {
+      setStatus(copy.canvasFontStatusUnavailable, 'unavailable');
+      select.value = '';
+      return;
+    }
+    if (files.length === 0) setStatus(copy.canvasFontStatusEmpty, 'empty');
+    else {
+      setStatus(
+        copy.canvasFontStatusCount.replace('{count}', String(files.length)),
+        'available',
+      );
+    }
+
+    let selected = normalizeCanvasFontFile(settings.canvasFontFile);
+    if (selected && !files.includes(selected)) {
+      const missingName = selected;
+      this.plugin.fontLibrary.deactivate();
+      settings.canvasFontFile = '';
+      settings.canvasFontFamily = '';
+      selected = '';
+      void this.plugin.saveSettings().catch((err: unknown) => {
+        console.error('[tommyuan-canvas-enhancer] clear missing font selection', err);
+      });
+      new Notice(
+        english
+          ? `“${missingName}” was not found in the fonts folder. Restored the default font.`
+          : `「${missingName}」已不在 fonts 文件夹中，已恢复 Obsidian 默认字体。`,
+      );
+    }
+
+    for (const fileName of files) addOption(fileName, fileName);
+
+    if (preferredValue && files.includes(preferredValue)) select.value = preferredValue;
+    else if (selected) select.value = selected;
+    else select.value = '';
+  }
+
+  /** 下拉选择变化：只允许 Obsidian 默认字体或 fonts 文件夹里真实存在的字体文件。 */
+  private async changeCanvasFontSelection(value: string, select: HTMLSelectElement): Promise<void> {
+    const settings = this.plugin.settings;
+    const english = this.fontUiIsEnglish();
+    if (value === '') {
+      this.plugin.fontLibrary.deactivate();
+      settings.canvasFontFile = '';
+      settings.canvasFontFamily = '';
+      await this.plugin.saveSettings();
+      this.populateCanvasFontDropdown(select);
+      return;
+    }
+    const files = this.plugin.fontLibrary.listFontFiles();
+    if (!files?.includes(value)) {
+      new Notice(
+        english
+          ? 'That font file is no longer in the fonts folder. The list has been refreshed.'
+          : '该字体文件已不在 fonts 文件夹中，下拉列表已刷新。',
+      );
+      this.populateCanvasFontDropdown(select);
+      return;
+    }
+    select.disabled = true;
+    try {
+      const result = await this.plugin.fontLibrary.activateFile(
+        value,
+        this.containerEl.ownerDocument,
+      );
+      if (!result.ok) {
+        new Notice(this.fontFailureNotice(result.code, english));
+        return;
+      }
+      settings.canvasFontFile = result.fileName;
+      settings.canvasFontFamily = normalizeCanvasFontFamily(quoteCssFontFamily(result.alias));
+      await this.plugin.saveSettings();
+    } catch (err) {
+      console.error('[tommyuan-canvas-enhancer] select folder font', err);
+      new Notice(english ? 'An unexpected error occurred while loading that font.' : '加载该字体时发生意外错误，请重试。');
+    } finally {
+      select.disabled = false;
+      if (select.isConnected) this.populateCanvasFontDropdown(select);
+    }
+  }
+
+  /** 在系统文件管理器中打开插件目录下的 fonts 文件夹。 */
+  private async openCanvasFontFolder(): Promise<void> {
+    const english = this.fontUiIsEnglish();
+    try {
+      const result = await this.plugin.fontLibrary.openDirectory();
+      if (!result.ok) {
+        console.error('[tommyuan-canvas-enhancer] open fonts folder', result.error);
+        new Notice(
+          english
+            ? 'Could not open the fonts folder automatically. Hover over the font drop-down to see its full path.'
+            : '无法自动打开 fonts 文件夹。可将鼠标停在下方的字体下拉框上查看完整路径，再手动打开。',
+        );
+      }
+    } catch (err) {
+      console.error('[tommyuan-canvas-enhancer] open fonts folder', err);
+      new Notice(
+        english
+          ? 'Could not open the fonts folder automatically. Hover over the font drop-down to see its full path.'
+          : '无法自动打开 fonts 文件夹。可将鼠标停在下方的字体下拉框上查看完整路径，再手动打开。',
+      );
+    }
+  }
+
+  /** 打开系统文件选择器；选定字体后才开始读取，取消不会改变当前字体。 */
+  private pickImportedFontFile(button: ButtonComponent, onImported: (fileName: string) => void): void {
+    const doc = this.containerEl.ownerDocument;
+    const input = doc.createElement('input');
+    input.type = 'file';
+    input.accept = IMPORTED_FONT_FILE_ACCEPT;
+    input.className = 'ce-canvas-font-file-input';
+    input.setAttribute('aria-hidden', 'true');
+    doc.body.appendChild(input);
+    const cleanup = () => input.remove();
+    input.addEventListener(
+      'change',
+      () => {
+        const file = input.files?.[0];
+        cleanup();
+        if (file) void this.importCanvasFontFile(file, button, onImported);
+      },
+      { once: true },
+    );
+    input.addEventListener('cancel', cleanup, { once: true });
+    input.click();
+  }
+
+  /** 校验文件 → 复制到插件 fonts 文件夹 → 刷新下拉框并立即应用。 */
+  private async importCanvasFontFile(
+    file: File,
+    button: ButtonComponent,
+    onImported: (fileName: string) => void,
+  ): Promise<void> {
+    const english = this.fontUiIsEnglish();
+    const copy = SETTINGS_TEXT[english ? 'en' : 'zh'];
+    button.setDisabled(true);
+    button.setButtonText(copy.canvasFontImporting);
+    try {
+      const result = await this.plugin.fontLibrary.importFile(
+        file,
+        this.containerEl.ownerDocument,
+      );
+      if (!result.ok) {
+        new Notice(this.fontFailureNotice(result.code, english));
+        return;
+      }
+      this.plugin.settings.canvasFontFile = result.fileName;
+      this.plugin.settings.canvasFontFamily = normalizeCanvasFontFamily(quoteCssFontFamily(result.alias));
+      onImported(result.fileName);
+      await this.plugin.saveSettings();
+      new Notice(
+        english
+          ? `Imported “${result.fileName}” into the plugin’s fonts folder and applied it to the canvas.`
+          : `已导入「${result.fileName}」，字体已存入插件的 fonts 文件夹并立即应用到白板。`,
+      );
+    } catch (err) {
+      console.error('[tommyuan-canvas-enhancer] import canvas font', err);
+      new Notice(english ? 'An unexpected error occurred while importing the font.' : '导入字体时发生意外错误，请重试。');
+    } finally {
+      button.setDisabled(false);
+      button.setButtonText(copy.canvasFontImport);
     }
   }
 }

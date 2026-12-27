@@ -28,6 +28,13 @@ import {
   setNodeStyle,
 } from './style';
 import { ALIGN_ACTIONS, executeAlignAction, normalizeShortcutSequence } from './align';
+import { normalizeCanvasFontFamily } from './canvas-font';
+import {
+  isNodeBackgroundBoostActive,
+  nodeBackgroundBlackMixPercent,
+  nodeBackgroundTintPercent,
+  normalizeNodeBackgroundStrength,
+} from './node-background';
 import { AlignActionId } from '../types';
 import {
   collectProtectedNodeIds,
@@ -45,6 +52,15 @@ import {
 } from './text-ops';
 import { CanvasMinimap } from './minimap';
 import { CanvasSearchPanel } from './search';
+import {
+  CanvasRightSidebarControls,
+  rightSidebarControlsSignature,
+} from './right-sidebar-controls';
+import {
+  applyStoredReadableNoteWidth,
+  CanvasNoteAutoFit,
+  isMarkdownNoteFile,
+} from './note-autofit';
 import {
   DomainGroupNode,
   buildDomainGroupTree,
@@ -67,7 +83,12 @@ import {
   NATIVE_MIN_ZOOM,
   needsNativeZoomBypass,
 } from './zoom';
+import { isEscOverviewKeyEvent, returnToCanvasOverview } from './overview';
 import { collectMarqueeEdges, MarqueeRect } from './marquee-edges';
+import {
+  groupLabelNeedsTrimming,
+  trimGroupLabelWhitespace,
+} from './group-label';
 
 type AnyFn = (...args: unknown[]) => unknown;
 
@@ -85,6 +106,8 @@ const TEXT_LINE_HEIGHT_FALLBACK = 24;
 const CONNECTION_SNAP_ENHANCED_MULTIPLIER = 3;
 /** 缩得很小时仍保证的最小屏幕吸附半径（px），避免增强范围随画布一起缩到几乎点不中。 */
 const CONNECTION_SNAP_MIN_SCREEN_RADIUS = 12;
+/** 关闭「自定义新建分组留白」时，右键手动创建分组仍保持原生约 20px 的留白。 */
+const NATIVE_MANUAL_GROUP_PADDING = 20;
 /** 领域模式激活期间，标在仍需保留的连线及其标签上的类名；同一隐藏分组内部的连线则收起。 */
 const DOMAIN_KEPT_EDGE_CLASS = 'ce-domain-edge-kept';
 /** 领域大标题淡入与分组内容淡出共用的交叉淡化时长（毫秒）。 */
@@ -130,12 +153,15 @@ export interface CanvasState {
   canvas: CanvasLike;
   minimap?: CanvasMinimap | null;
   search?: CanvasSearchPanel | null;
+  rightSidebarControls?: CanvasRightSidebarControls | null;
+  noteAutoFit?: CanvasNoteAutoFit | null;
   selNodeIds: Set<string>;
   selEdgeIds: Set<string>;
   origUpdateSelection: AnyFn;
   origRequestFrame: AnyFn;
   origAddEdge?: AnyFn | null;
   origCreateGroupNode?: AnyFn | null;
+  origCreateFileNode?: AnyFn | null;
   origGetContainingNodes?: AnyFn | null;
   origUndo?: AnyFn | null;
   origRedo?: AnyFn | null;
@@ -206,6 +232,7 @@ export class CanvasManager {
   private errorCount = 0;
   private nodeProtoReady = false;
   private edgeProtoReady = false;
+  private groupLabelProtoReady = false;
   private circleResizeSessions = new WeakMap<
     CanvasNodeLike,
     { startX: number; startY: number; startW: number; startH: number; key: string; active: boolean }
@@ -259,12 +286,15 @@ export class CanvasManager {
       canvas,
       minimap: null,
       search: null,
+      rightSidebarControls: null,
+      noteAutoFit: null,
       selNodeIds: new Set(),
       selEdgeIds: new Set(),
       origUpdateSelection: canvas.updateSelection.bind(canvas) as unknown as AnyFn,
       origRequestFrame: canvas.requestFrame.bind(canvas) as unknown as AnyFn,
       origAddEdge: null,
       origCreateGroupNode: null,
+      origCreateFileNode: null,
       origGetContainingNodes: null,
       origUndo: null,
       origRedo: null,
@@ -353,6 +383,12 @@ export class CanvasManager {
       try {
         const state = manager.states.get(canvas);
         state?.search?.onCanvasFrame();
+        // 新建视图首次挂载时原生可能还没创建右侧控制栏；每帧补做同步，控件就绪后立即创建
+        // 搜索按钮并应用添加按钮迁移 / 右侧栏排序隐藏。
+        if (state) {
+          manager.syncSearch(canvas, state);
+          manager.syncRightSidebarControls(canvas, state);
+        }
         // 新建/重新打开的 Canvas 视图可能稍后才创建自己的 key scope，渲染帧上补做同步。
         if (state) manager.syncGroupKeyScope(canvas, state);
       } catch (err) {
@@ -410,8 +446,11 @@ export class CanvasManager {
         let groupOptions = plainOptions;
         try {
           // 原生右键「创建分组」自己只留 20px；键盘快速分组留 40px，两者一致。
-          if (manager.shouldAlignNativeGroupPadding(plainOptions)) {
-            const rect = manager.measureGroupSelectionRect(this, manager.resolveGroupPadding());
+          if (manager.shouldRewriteNativeGroupRect(plainOptions)) {
+            const rect = manager.measureGroupSelectionRect(
+              this,
+              manager.resolveNativeGroupPadding(),
+            );
             if (rect) groupOptions = { ...plainOptions, pos: rect, size: rect };
           }
         } catch (err) {
@@ -433,6 +472,54 @@ export class CanvasManager {
           manager.reportError(err);
         }
         return group;
+      };
+    }
+
+    // 添加笔记：原生 createFileNode 只生成默认 400×400 的方形节点。
+    // 开启全貌适配开关时，新建默认大小的 Markdown 笔记节点会在原生预览渲染后，
+    // 按整篇内容的自然宽度和完整高度自动调整；保存延后到尺寸落定，保证一次历史记录。
+    const originalCreateFileNode = canvas.createFileNode?.bind(canvas);
+    if (typeof originalCreateFileNode === 'function') {
+      state.origCreateFileNode = originalCreateFileNode as unknown as AnyFn;
+      canvas.createFileNode = function (
+        this: CanvasLike,
+        options: Parameters<NonNullable<CanvasLike['createFileNode']>>[0],
+      ): CanvasNodeLike {
+        const tryAutoFit = manager.shouldAutoFitNewFileNode(this, options);
+        const node = originalCreateFileNode.call(
+          this,
+          tryAutoFit ? { ...options, save: false } : options,
+        );
+        if (!tryAutoFit) return node;
+        let finalized = false;
+        const finalize = (): void => {
+          if (finalized) return;
+          finalized = true;
+          try {
+            this.requestSave();
+          } catch (err) {
+            manager.reportError(err);
+          }
+        };
+        try {
+          const current = manager.states.get(this);
+          if (!current) {
+            finalize();
+            return node;
+          }
+          if (!current.noteAutoFit) {
+            current.noteAutoFit = new CanvasNoteAutoFit(
+              this,
+              () => manager.plugin.settings.enableAutoFitNoteNodes !== false,
+              (err) => manager.reportError(err),
+            );
+          }
+          current.noteAutoFit.schedule(node, finalize);
+        } catch (err) {
+          manager.reportError(err);
+          finalize();
+        }
+        return node;
       };
     }
 
@@ -551,6 +638,16 @@ export class CanvasManager {
           this.nodeProtoReady = true;
         }
       }
+      if (!this.groupLabelProtoReady && canvas.nodes && canvas.nodes.size > 0) {
+        for (const node of canvas.nodes.values()) {
+          if (!isGroupNode(node)) continue;
+          const proto = Object.getPrototypeOf(node) as PatchableProto | null;
+          if (!proto || typeof proto.blurLabel !== 'function') continue;
+          if (!this.patched.has(proto)) this.patchGroupLabelProto(proto);
+          this.groupLabelProtoReady = true;
+          break;
+        }
+      }
       if (!this.edgeProtoReady && canvas.edges && canvas.edges.size > 0) {
         const edge = canvas.edges.values().next().value;
         const proto = edge ? (Object.getPrototypeOf(edge) as PatchableProto | null) : null;
@@ -568,19 +665,28 @@ export class CanvasManager {
    * 原生 selection 右键菜单的「创建分组」回调固定以 { pos: rect, size: rect } 调用
    * canvas.createGroupNode，且两者引用同一个对象；插件自己的快速分组会在 WeakSet 中标记，
    * 不参与改写。其他显式传入尺寸、保存或聚焦选项的调用仍保持原样。
-   * 是否改写只由「自定义新建分组留白」开关决定，与 Ctrl+G 快速分组开关相互独立。
+   * 开启「自定义新建分组留白」或「创建分组时忽略所选连线」时改写；两者均关闭则
+   * 完全交给原生矩形。与 Ctrl+G 快速分组开关相互独立。
    */
-  private shouldAlignNativeGroupPadding(
+  private shouldRewriteNativeGroupRect(
     options: Parameters<NonNullable<CanvasLike['createGroupNode']>>[0],
   ): boolean {
     return (
-      this.plugin.settings.enableCustomGroupPadding !== false &&
       !this.pluginGroupOptions.has(options) &&
       options.pos === options.size &&
       options.label === undefined &&
       options.save === undefined &&
-      options.focus === undefined
+      options.focus === undefined &&
+      (this.plugin.settings.enableCustomGroupPadding !== false ||
+        this.plugin.settings.ignoreEdgesWhenGrouping !== false)
     );
+  }
+
+  /** 右键手动创建分组时的留白：自定义开启取设置值，否则保持原生约 20px。 */
+  private resolveNativeGroupPadding(): number {
+    return this.plugin.settings.enableCustomGroupPadding !== false
+      ? this.resolveGroupPadding()
+      : NATIVE_MANUAL_GROUP_PADDING;
   }
 
   /**
@@ -596,8 +702,12 @@ export class CanvasManager {
   }
 
   /**
-   * 测量所选节点 / 连线的包围盒并留出统一分组边距；键盘快捷分组与原生右键手动分组
+   * 测量所选内容的包围盒并留出统一分组边距；键盘快捷分组与原生右键手动分组
    * 都调用这一处，确保两条入口得到完全相同的坐标与尺寸。
+   *
+   * 默认开启「创建分组时忽略所选连线」：只要选区里有节点，就只用这些节点计算
+   * 范围，误选的连线无论伸多远都不会撑大分组或带偏位置。只有在没有选中任何
+   * 节点时，才沿用原生把边的包围盒也计入的兜底行为。
    */
   private measureGroupSelectionRect(canvas: CanvasLike, padding: number): {
     x: number;
@@ -607,6 +717,9 @@ export class CanvasManager {
   } | null {
     const selection = Array.from(canvas.selection);
     if (!selection.length) return null;
+    const ignoreEdges =
+      this.plugin.settings.ignoreEdgesWhenGrouping !== false &&
+      selection.some((el) => isNode(el) && canvas.nodes.get(el.id) === el);
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -617,6 +730,7 @@ export class CanvasManager {
       if (isNode(el)) {
         if (canvas.nodes.get(el.id) !== el) continue;
       } else if (isEdge(el)) {
+        if (ignoreEdges) continue;
         if (canvas.edges.get(el.id) !== el) continue;
       } else {
         continue;
@@ -678,6 +792,96 @@ export class CanvasManager {
       this.refreshCanvas(canvas);
     } catch {
       /* ignore */
+    }
+  }
+
+  /* ----------------------- 分组名称首尾空格清理 ----------------------- */
+
+  /**
+   * 原生分组标签在 blurLabel() 时把 contenteditable 文本写入 group.label 并保存。
+   * 在这里先规范化正在编辑的 DOM 文本，再让原生流程保存；随后再校验一次内存中的
+   * label，兼容不同 Obsidian 版本读取文本的细节。只改首尾空白，不改中间内容。
+   */
+  private patchGroupLabelProto(proto: PatchableProto): void {
+    const origBlurLabel = proto.blurLabel as AnyFn;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- Native prototype callbacks need a stable manager reference.
+    const manager = this;
+    this.patched.add(proto);
+    proto.blurLabel = function (this: CanvasNodeLike, ...args: unknown[]) {
+      manager.trimEditingGroupLabelDom(this);
+      const result = origBlurLabel.apply(this, args);
+      try {
+        const current = typeof this.label === 'string' ? this.label : '';
+        if (groupLabelNeedsTrimming(current)) {
+          const normalized = trimGroupLabelWhitespace(current);
+          if (typeof this.setLabel === 'function') this.setLabel(normalized);
+          else this.label = normalized;
+          this.labelEl?.setText(normalized);
+          this.canvas?.requestSave?.();
+        }
+      } catch (err) {
+        manager.reportError(err);
+      }
+      return result;
+    };
+    this.patchedMethods.push({ proto, name: 'blurLabel', orig: origBlurLabel });
+  }
+
+  /** 提交前把正在编辑的分组标签文本的首尾空白清掉，保留名称内部的所有字符。 */
+  private trimEditingGroupLabelDom(group: CanvasNodeLike): void {
+    try {
+      const labelEl = group.labelEl;
+      if (!labelEl) return;
+      const raw =
+        typeof labelEl.getText === 'function'
+          ? labelEl.getText()
+          : (labelEl.textContent ?? '');
+      if (!groupLabelNeedsTrimming(raw)) return;
+      const normalized = trimGroupLabelWhitespace(raw);
+      if (typeof labelEl.setText === 'function') labelEl.setText(normalized);
+      else labelEl.textContent = normalized;
+    } catch (err) {
+      this.reportError(err);
+    }
+  }
+
+  /**
+   * 自动清理画布上已经存在的分组名称：旧版本保存的名称或从其他设备同步来的
+   * 首尾空白（常见为不换行空格 NBSP）在插件挂载 / 刷新时统一修剪并保存。
+   * 正在编辑的标签不打断输入，等本次 blur 提交时再由上面的提交钩子处理。
+   */
+  private normalizeExistingGroupLabels(canvas: CanvasLike): void {
+    let changed = 0;
+    try {
+      for (const group of canvas.nodes.values()) {
+        if (!isGroupNode(group) || typeof group.label !== 'string') continue;
+        if (!groupLabelNeedsTrimming(group.label)) continue;
+        const labelEl = group.labelEl;
+        if (
+          labelEl &&
+          (labelEl.getAttribute('contenteditable') === 'true' || labelEl.isActiveElement?.())
+        ) {
+          continue;
+        }
+        const normalized = trimGroupLabelWhitespace(group.label);
+        if (typeof group.setLabel === 'function') group.setLabel(normalized);
+        else group.label = normalized;
+        try {
+          if (labelEl) {
+            if (typeof labelEl.setText === 'function') labelEl.setText(normalized);
+            else labelEl.textContent = normalized;
+          }
+          group.render?.();
+        } catch (err) {
+          this.reportError(err);
+        }
+        changed++;
+      }
+      if (changed > 0) {
+        canvas.requestSave();
+      }
+    } catch (err) {
+      this.reportError(err);
     }
   }
 
@@ -1114,6 +1318,7 @@ export class CanvasManager {
     this.patched = new WeakSet();
     this.nodeProtoReady = false;
     this.edgeProtoReady = false;
+    this.groupLabelProtoReady = false;
   }
 
   private detachCanvas(canvas: CanvasLike): void {
@@ -1131,6 +1336,18 @@ export class CanvasManager {
       /* ignore */
     }
     state.search = null;
+    try {
+      state.rightSidebarControls?.destroy();
+    } catch {
+      /* ignore */
+    }
+    state.rightSidebarControls = null;
+    try {
+      state.noteAutoFit?.destroy();
+    } catch {
+      /* ignore */
+    }
+    state.noteAutoFit = null;
     this.unregisterGroupKeyScope(state);
     if (state.domainWatchTimer !== null && state.domainWatchTimer !== undefined) {
       window.clearInterval(state.domainWatchTimer);
@@ -1191,6 +1408,13 @@ export class CanvasManager {
     if (state.origCreateGroupNode) {
       try {
         canvas.createGroupNode = state.origCreateGroupNode as unknown as CanvasLike['createGroupNode'];
+      } catch {
+        /* ignore */
+      }
+    }
+    if (state.origCreateFileNode) {
+      try {
+        canvas.createFileNode = state.origCreateFileNode as unknown as CanvasLike['createFileNode'];
       } catch {
         /* ignore */
       }
@@ -1287,8 +1511,15 @@ export class CanvasManager {
       state.zoomIndicatorEl = null;
       state.zoomIndicatorText = '';
       this.cleanupDomainMarkup(canvas, state);
-      canvas.wrapperEl.classList.remove('ce-edge-highlight');
+      canvas.wrapperEl.classList.remove(
+        'ce-edge-highlight',
+        'ce-canvas-custom-font',
+        'ce-node-bg-boost',
+      );
       canvas.wrapperEl.style.removeProperty('--ce-edge-dim');
+      canvas.wrapperEl.style.removeProperty('--ce-canvas-font-family');
+      canvas.wrapperEl.style.removeProperty('--ce-node-bg-mix');
+      canvas.wrapperEl.style.removeProperty('--ce-node-bg-black-mix');
       for (const node of canvas.nodes.values()) {
         clearNodeStyleAttrs(node);
         if (isGroupNode(node)) {
@@ -1479,6 +1710,26 @@ export class CanvasManager {
       }
       return result;
     };
+  }
+
+  /** 仅接管开启开关后新建的、默认大小的 Markdown 笔记文件节点（添加笔记的点击与拖入）。 */
+  private shouldAutoFitNewFileNode(
+    canvas: CanvasLike,
+    options: Parameters<NonNullable<CanvasLike['createFileNode']>>[0],
+  ): boolean {
+    try {
+      if (this.plugin.settings.enableAutoFitNoteNodes === false) return false;
+      if (!options || options.save === false) return false;
+      if (!isMarkdownNoteFile(options.file)) return false;
+      if (!options.size) return true;
+      const defaults = canvas.config?.defaultFileNodeDimensions ?? { width: 400, height: 400 };
+      return (
+        Math.abs(options.size.width - defaults.width) <= 1 &&
+        Math.abs(options.size.height - defaults.height) <= 1
+      );
+    } catch {
+      return false;
+    }
   }
 
   /* ----------------------- 越过原生缩放下限 ----------------------- */
@@ -2087,10 +2338,54 @@ export class CanvasManager {
       return;
     }
     if (state.search) return;
+    // 搜索按钮属于右侧控制栏；新建白板首次挂载时等原生控件就绪后再创建，避免落到临时父节点。
+    if (!canvas.canvasControlsEl) return;
     try {
       state.search = new CanvasSearchPanel(this.plugin, canvas);
     } catch (err) {
       state.search = null;
+      this.reportError(err);
+    }
+  }
+
+  private syncRightSidebarControls(canvas: CanvasLike, state: CanvasState): void {
+    const settings = this.plugin.settings;
+    const relocateAddButtons = settings.enableSidebarAddControls !== false;
+    const customize = settings.enableRightSidebarCustomization !== false;
+    const signature = rightSidebarControlsSignature(
+      {
+        relocateAddButtons,
+        customize,
+        order: settings.rightSidebarOrder,
+        hidden: settings.rightSidebarHidden,
+      },
+      settings.enableCanvasSearch !== false,
+    );
+    if (state.rightSidebarControls?.signature === signature) return;
+    if (state.rightSidebarControls) {
+      try {
+        state.rightSidebarControls.destroy();
+      } catch (err) {
+        this.reportError(err);
+      }
+      state.rightSidebarControls = null;
+    }
+    if (!relocateAddButtons && !customize) return;
+    // 新打开的 Canvas 在构造完成前会先触发一次挂载刷新，此时 controls 尚未赋值，等下一帧即可。
+    if (!canvas.canvasControlsEl) return;
+    try {
+      state.rightSidebarControls = new CanvasRightSidebarControls(
+        canvas,
+        {
+          relocateAddButtons,
+          customize,
+          order: settings.rightSidebarOrder,
+          hidden: settings.rightSidebarHidden,
+        },
+        settings.enableCanvasSearch !== false,
+      );
+    } catch (err) {
+      state.rightSidebarControls = null;
       this.reportError(err);
     }
   }
@@ -2159,11 +2454,49 @@ export class CanvasManager {
   private applySettingsVars(canvas: CanvasLike): void {
     const s = this.plugin.settings;
     canvas.wrapperEl.style.setProperty('--ce-edge-dim', String(s.edgeHighlightOpacity));
+    // 节点底色加深：强度 0 或开关关闭时撤下类名与变量，完全沿用原生底色。
+    const bgStrength = normalizeNodeBackgroundStrength(s.nodeBackgroundStrength);
+    const bgBoostActive = isNodeBackgroundBoostActive(s.enableNodeBackground, bgStrength);
+    canvas.wrapperEl.classList.toggle('ce-node-bg-boost', bgBoostActive);
+    if (bgBoostActive) {
+      canvas.wrapperEl.style.setProperty(
+        '--ce-node-bg-mix',
+        `${nodeBackgroundTintPercent(bgStrength)}%`,
+      );
+      canvas.wrapperEl.style.setProperty(
+        '--ce-node-bg-black-mix',
+        `${nodeBackgroundBlackMixPercent(bgStrength)}%`,
+      );
+    } else {
+      canvas.wrapperEl.style.removeProperty('--ce-node-bg-mix');
+      canvas.wrapperEl.style.removeProperty('--ce-node-bg-black-mix');
+    }
+    // 白板统一字体：通过当前白板 wrapper 上的类名和变量限定作用范围。
+    // 留空时不带类名、不保留变量，原生字体与其它白板完全不受影响。
+    const fontFamily = normalizeCanvasFontFamily(s.canvasFontFamily);
+    canvas.wrapperEl.classList.toggle('ce-canvas-custom-font', fontFamily !== '');
+    if (fontFamily) canvas.wrapperEl.style.setProperty('--ce-canvas-font-family', fontFamily);
+    else canvas.wrapperEl.style.removeProperty('--ce-canvas-font-family');
+    // 已导入的字体按文档注册为 FontFace：主窗口、弹窗画布都可使用，且仅在插件启用期间有效。
+    const doc = canvas.wrapperEl?.ownerDocument;
+    if (doc) {
+      void this.plugin.fontLibrary?.ensureForDocument(doc).catch((err: unknown) => {
+        this.reportError(err);
+      });
+    }
   }
 
   refreshCanvas(canvas: CanvasLike): void {
     const state = this.states.get(canvas);
     if (!state) return;
+    if (this.plugin.settings.enableAutoFitNoteNodes === false && state.noteAutoFit) {
+      try {
+        state.noteAutoFit.destroy();
+      } catch (err) {
+        this.reportError(err);
+      }
+      state.noteAutoFit = null;
+    }
     if (this.plugin.settings.enableExtendedZoomOut) {
       const target = this.getZoomTarget(canvas);
       this.setExtendedZoomBypass(canvas, state, needsNativeZoomBypass(target));
@@ -2172,8 +2505,10 @@ export class CanvasManager {
     }
     this.syncMinimap(canvas, state);
     this.syncSearch(canvas, state);
+    this.syncRightSidebarControls(canvas, state);
     this.syncGroupKeyScope(canvas, state);
     this.applySettingsVars(canvas);
+    this.normalizeExistingGroupLabels(canvas);
     this.syncGroupLockDecorations(canvas);
     this.syncZoomIndicator(canvas);
 
@@ -2202,6 +2537,8 @@ export class CanvasManager {
     const settings = this.plugin.settings;
     if (settings.enableNodeStyles) applyNodeStyle(node);
     else clearNodeStyleAttrs(node);
+    // 自动适配过的笔记：恢复编辑器行宽约束，外框保持自动宽度，正文按真实 Obsidian 行宽换行。
+    applyStoredReadableNoteWidth(node);
   }
 
   applyEdge(edge: CanvasEdgeLike, state?: CanvasState | null): void {
@@ -3117,6 +3454,66 @@ export class CanvasManager {
   }
 
   /**
+   * Esc 回到最新全局视野：按此刻画布上的全部节点重新适配窗口。
+   * 每次触发都重新计算，所以后来新增或移动的节点也会纳入；不读取打开文件时的旧视口，
+   * 只改变缩放和居中位置，不修改节点、连线、文字，也不写入或撤销白板内容。
+   * 仅在画布没有任何选中项时接管：有选中项时返回 false，让原生 Esc 先取消选中；
+   * 正在卡片、分组名或输入框里编辑时让原生 Esc 先退出编辑；搜索框打开时由搜索快捷键先消费；
+   * 弹出菜单 / 对话框打开时也不触发。触发后不拦截原生 Esc。
+   */
+  handleEscOverviewShortcut(ev: KeyboardEvent): boolean {
+    if (this.plugin.settings.enableEscOverview === false) return false;
+    if (!isEscOverviewKeyEvent(ev)) return false;
+    if (this.isEditableEventTarget(ev.target)) return false;
+    const canvas = this.getActiveCanvas();
+    if (!canvas || canvas.isDragging || canvas.isHoldingSpace) return false;
+    const doc = canvas.wrapperEl?.ownerDocument || activeDocument;
+    const active = doc.activeElement;
+    if (!active) return false;
+    // 画布空白处或刚退出编辑时焦点可能回到 body；侧栏按钮、其它输入框等聚焦时不接管。
+    const focusOnBlankPage = active === doc.body || active === doc.documentElement;
+    if (!focusOnBlankPage && active !== canvas.wrapperEl && !canvas.wrapperEl.contains(active)) {
+      return false;
+    }
+    // 画布内嵌的 Markdown 编辑器在独立 iframe 中获得焦点；那里仍属于编辑状态，交给原生 Esc。
+    if (active.tagName === 'IFRAME') return false;
+    if (this.isCanvasEditing(canvas)) return false;
+    // 原生 Esc 的第一优先级是取消选中：本次只交给原生处理，下一次没有选中项时再回到全局视野。
+    if (canvas.selection.size > 0) return false;
+    if (this.hasOpenOverlay(doc)) return false;
+    try {
+      return returnToCanvasOverview(canvas);
+    } catch (err) {
+      this.reportError(err);
+      return false;
+    }
+  }
+
+  /** 只要还有卡片保留原生编辑状态，就继续把 Esc 交给编辑器。 */
+  private isCanvasEditing(canvas: CanvasLike): boolean {
+    for (const node of canvas.nodes.values()) {
+      if (node?.isEditing === true || node?.nodeEl?.classList.contains('is-editing')) return true;
+    }
+    return false;
+  }
+
+  /** 菜单、对话框、命令面板、自动补全或悬浮预览打开时，Esc 优先留给它们关闭。 */
+  private hasOpenOverlay(doc: Document): boolean {
+    const candidates = doc.querySelectorAll<HTMLElement>(
+      '.menu, .modal-container, .prompt, .suggestion-container, .popover',
+    );
+    const view = doc.defaultView;
+    for (const el of Array.from(candidates)) {
+      if (el.classList.contains('is-collapsed')) continue;
+      const style = view?.getComputedStyle(el);
+      if (style && (style.display === 'none' || style.visibility === 'hidden')) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) return true;
+    }
+    return false;
+  }
+
+  /**
    * 白板搜索的全局快捷键：Ctrl/Cmd+F 打开并聚焦，F3 / Shift+F3 前后跳转。
    * 返回 true 表示事件已被搜索面板消费，调用方不再执行 Esc 聚焦退出/对齐键序。
    */
@@ -3621,6 +4018,7 @@ export class CanvasManager {
    * 取所选内容包围盒的并集，四周留出当前分组留白（自定义开启时取设置值，
    * 否则为插件默认 40px），再交给原生 createGroupNode；开启自定义留白时，
    * 原生右键菜单的手动「创建分组」也经包装器改成同一留白值。
+   * 默认忽略误选的连线：选区里只要有节点，分组范围就只由节点决定。
    * 原生方法负责生成 id、置底、保存/撤销历史、选中新分组并聚焦标签以直接命名。
    */
   groupSelection(canvas: CanvasLike): boolean {

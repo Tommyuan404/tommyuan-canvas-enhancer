@@ -1,9 +1,9 @@
 {
   "id": "tommyuan-canvas-enhancer",
   "name": "Tommyuan Canvas Enhancer",
-  "version": "0.14.1",
+  "version": "0.22.0",
   "minAppVersion": "1.16.2",
-  "description": "Enhance Canvas with node/edge styles, two Domain modes, frame rename, group padding, blank group names, live zoom, snapping, edge marquee selection, text split/merge, locks, tidy, minimap, search, ultra-HD PNG export, bilingual settings.",
+  "description": "Enhance Canvas with custom font, node backgrounds, node/edge styles, 2 Domain modes, frame rename, group padding, blank group names, live zoom, Esc overview, snapping, marquee edge selection, split/merge, locks, tidy, minimap, search, HD PNG export.",
   "author": "Tommyuan",
   "authorUrl": "https://github.com/Tommyuan404",
   "isDesktopOnly": false

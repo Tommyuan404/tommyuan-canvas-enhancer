@@ -29,6 +29,21 @@ export type ToolbarActionId =
   | 'mergeNode'
   | 'exportPng';
 
+/** 白板右侧竖排控制栏中可排序、可单独隐藏的控件。 */
+export type RightSidebarControlId =
+  | 'canvasSettings'
+  | 'addCard'
+  | 'addNote'
+  | 'addMedia'
+  | 'undo'
+  | 'redo'
+  | 'search'
+  | 'zoomIn'
+  | 'zoomReset'
+  | 'zoomToFit'
+  | 'zoomOut'
+  | 'help';
+
 export type AlignActionId =
   | 'left'
   | 'horizontalCenter'
@@ -66,6 +81,14 @@ export interface CanvasEnhancerSettings {
   language: SettingsLanguage;
   /** 插件工具栏按钮从左到右的顺序；不影响 Obsidian 原生按钮 */
   toolbarOrder: ToolbarActionId[];
+  /** 整个白板内文字统一使用的 CSS font-family；空字符串保留 Obsidian 默认字体 */
+  canvasFontFamily: string;
+  /** 从插件目录 fonts 文件夹选中的字体文件名；空字符串表示未选择文件夹字体 */
+  canvasFontFile: string;
+  /** 是否加深普通节点的底部背景色（默认开启；不影响白板背景、分组外框或连线） */
+  enableNodeBackground: boolean;
+  /** 节点底色加深强度（0–100 整数）：0 保持原生，越大底色越浓；关闭开关时保留该值 */
+  nodeBackgroundStrength: number;
   enableNodeStyles: boolean;
   enableEdgeStyles: boolean;
   /** 在白板右下角显示可折叠的小地图 */
@@ -86,6 +109,8 @@ export interface CanvasEnhancerSettings {
   enableQuickGroup: boolean;
   /** 新建分组时是否使用下方自定义的统一留白数值（键盘快速分组与手动创建共用，默认 true） */
   enableCustomGroupPadding: boolean;
+  /** 选区同时有节点和连线时，创建分组只按节点计算范围、忽略误选的连线（默认 true） */
+  ignoreEdgesWhenGrouping: boolean;
   /** 新建分组时，所选内容包围盒四周留出的画布距离（px，0–200，默认 40） */
   groupPadding: number;
   /** 新建分组时名称保持完全空白，不预填原生「未命名组」（默认 true） */
@@ -109,6 +134,18 @@ export interface CanvasEnhancerSettings {
   enableExtendedZoomOut: boolean;
   /** 在白板视图左下角实时显示当前画布的缩放百分比 */
   enableZoomIndicator: boolean;
+  /** 在白板中按 Esc 把当前全部内容重新适配到窗口，回到最新全局视野 */
+  enableEscOverview: boolean;
+  /** 把白板底部中间的原生添加卡片、笔记、媒体按钮移到右侧竖排控制栏底部 */
+  enableSidebarAddControls: boolean;
+  /** 启用白板右侧控制栏的自定义排序与单独隐藏 */
+  enableRightSidebarCustomization: boolean;
+  /** 通过「添加笔记」新建 Markdown 笔记节点时，自动把节点宽高扩展到能完整显示整篇笔记 */
+  enableAutoFitNoteNodes: boolean;
+  /** 白板右侧控制栏的全部控件顺序（隐藏的控件仍保留位置，重新显示时回到该位置） */
+  rightSidebarOrder: RightSidebarControlId[];
+  /** 白板右侧控制栏中被隐藏的控件 */
+  rightSidebarHidden: RightSidebarControlId[];
   /** 领域模式：缩远时把原生分组标题居中显示在各自范围中央，放大后恢复原生画布 */
   enableDomainMode: boolean;
   /** 领域模式显示方式：original 保持原有行为；coexist 为共存渐显实验模式 */
@@ -164,6 +201,7 @@ export interface CanvasInteractionLayer {
 
 export interface CanvasNodeLike {
   id: string;
+  type?: string;
   x: number;
   y: number;
   width: number;
@@ -179,6 +217,8 @@ export interface CanvasNodeLike {
   url?: string;
   filePath?: string;
   file?: TFile | null;
+  /** 原生节点是否正处于文字编辑状态。 */
+  isEditing?: boolean;
   canvas: CanvasLike;
   getData(): CanvasRecord;
   setData(data: CanvasRecord): void;
@@ -301,6 +341,8 @@ export interface CanvasLike {
   zoomToSelection(): void;
   zoomBy?(delta: number, center?: { x: number; y: number }): void;
   zoomToBbox?(bbox: CanvasBounds): void;
+  /** 原生「缩放至适合」：实时收集当前全部节点并适配到窗口。 */
+  zoomToFit?(): void;
   zoomCenter?: { x: number; y: number } | null;
   tZoom?: number;
   screenshotting?: boolean;
@@ -314,6 +356,16 @@ export interface CanvasLike {
     size?: { width: number; height: number };
     position?: string;
     text?: string;
+    save?: boolean;
+    focus?: boolean;
+  }): CanvasNodeLike;
+  /** 原生 Canvas 内部方法：创建文件节点；「添加笔记」选中 Markdown 后即通过它落成卡片。 */
+  createFileNode?(options: {
+    pos: { x: number; y: number };
+    size?: { width: number; height: number };
+    position?: string;
+    file: TFile;
+    subpath?: string;
     save?: boolean;
     focus?: boolean;
   }): CanvasNodeLike;
@@ -337,6 +389,7 @@ export interface CanvasLike {
   config?: {
     minContainerDimension?: number;
     defaultTextNodeDimensions?: { width: number; height: number };
+    defaultFileNodeDimensions?: { width: number; height: number };
     /** 原生目标吸附距离（画布坐标）；拖出 / 改接连线时读取，拖动节点时用于 snapDistance。 */
     objectSnapDistance?: number;
   };

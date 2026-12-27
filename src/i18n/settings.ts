@@ -1,4 +1,10 @@
-import type { AlignActionId, DomainModeDisplay, SettingsLanguage, ToolbarActionId } from '../types';
+import type {
+  AlignActionId,
+  DomainModeDisplay,
+  RightSidebarControlId,
+  SettingsLanguage,
+  ToolbarActionId,
+} from '../types';
 import type { HdExportQuality } from '../features/high-res-export-plan';
 
 export type ResolvedLanguage = Exclude<SettingsLanguage, 'auto'>;
@@ -18,6 +24,18 @@ export interface SettingsText {
   toolbarMoveDown: string;
   toolbarOrderReset: string;
   styleEnhancements: string;
+  canvasFont: SettingCopy;
+  canvasFontDefaultOption: string;
+  canvasFontImport: string;
+  canvasFontImportTooltip: string;
+  canvasFontImporting: string;
+  canvasFontOpenFolder: string;
+  canvasFontOpenFolderTooltip: string;
+  canvasFontStatusEmpty: string;
+  canvasFontStatusCount: string;
+  canvasFontStatusUnavailable: string;
+  nodeBackground: SettingCopy;
+  nodeBackgroundStrength: SettingCopy;
   nodeStyles: SettingCopy;
   edgeStyles: SettingCopy;
   inheritEdgeColor: SettingCopy;
@@ -28,6 +46,7 @@ export interface SettingsText {
   actionEnhancements: string;
   quickGroup: SettingCopy;
   customGroupPadding: SettingCopy;
+  ignoreEdgesWhenGrouping: SettingCopy;
   groupPadding: SettingCopy;
   blankGroupName: SettingCopy;
   groupFrameRename: SettingCopy;
@@ -46,11 +65,21 @@ export interface SettingsText {
   minimap: SettingCopy;
   canvasSearchHeading: string;
   canvasSearch: SettingCopy;
+  canvasControlsHeading: string;
+  sidebarAddControls: SettingCopy;
+  rightSidebarCustomization: SettingCopy;
+  rightSidebarItems: Record<RightSidebarControlId, string>;
+  rightSidebarHide: string;
+  rightSidebarShow: string;
+  rightSidebarHiddenTag: string;
+  rightSidebarReset: string;
+  autoFitNoteNodes: SettingCopy;
   wheelZoomHeading: string;
   wheelZoom: SettingCopy;
   invertWheelZoom: SettingCopy;
   extendedZoomOut: SettingCopy;
   zoomIndicator: SettingCopy;
+  escOverview: SettingCopy;
   domainModeHeading: string;
   domainMode: SettingCopy;
   domainModeDisplay: SettingCopy & { options: Record<DomainModeDisplay, string> };
@@ -120,6 +149,27 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     toolbarMoveDown: '下移',
     toolbarOrderReset: '恢复默认顺序',
     styleEnhancements: '样式增强',
+    canvasFont: {
+      name: '白板统一字体',
+      desc: '为整个白板里的文字统一选择一款字体，选中后立即应用。字体文件放在本插件的 fonts 文件夹；点开下拉框会实时重新扫描，也可以直接增删其中的文件。',
+    },
+    canvasFontDefaultOption: 'Obsidian 默认字体',
+    canvasFontImport: '导入字体',
+    canvasFontImportTooltip: '从本机选择 .ttf、.otf、.woff 或 .woff2 字体文件，复制到插件的 fonts 文件夹并立即应用到整个白板。',
+    canvasFontImporting: '导入中…',
+    canvasFontOpenFolder: '打开字体文件夹',
+    canvasFontOpenFolderTooltip: '在系统文件管理器中打开插件目录下的 fonts 文件夹，可随时复制、删除或重命名字体文件。',
+    canvasFontStatusEmpty: 'fonts 文件夹为空 · 支持 .ttf / .otf / .woff / .woff2',
+    canvasFontStatusCount: 'fonts 文件夹中已找到 {count} 款字体 · 点击下拉框查看最新列表',
+    canvasFontStatusUnavailable: '当前环境无法访问字体文件夹（仅桌面版支持）',
+    nodeBackground: {
+      name: '节点底色加深',
+      desc: '默认开启。加强文本、笔记、文件、图片、链接等普通节点自身的底部背景色，让文字背后更厚实、更容易看清。暗色主题下，未设色节点按强度向纯黑加深，彩色节点保留自己的色相并加深为更浓的深色；亮色主题仍使用适配浅底深字的方案。不改白板背景、分组外框、连线或文字颜色；关闭立即恢复原生底色，并保留已调强度。',
+    },
+    nodeBackgroundStrength: {
+      name: '节点底色加深强度（0–100）',
+      desc: '类似调节底色的不透明度：数值越大，文字背后的底色越浓、越厚实；0 保持原生不增强，100 为最高档。暗色主题的未设色节点按强度向纯黑混合：70 为 70% 纯黑，100 为纯黑；彩色节点仍保留原色相，最高按 40% 比例加深。拖动滑块或直接输入数字，按回车或点击别处生效；自动取整、限制在 0–100 并立即保存，所有已打开的白板同步更新。默认 70；若亮色节点显得过艳，可适当调低。',
+    },
     nodeStyles: {
       name: '节点样式',
       desc: '在选中节点时提供形状（正圆形、菱形、六边形）、边框样式（虚线、点线、无边框）与边框粗细。样式保存在 .canvas 文件的 enhancer 字段中。',
@@ -156,6 +206,10 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     customGroupPadding: {
       name: '自定义新建分组留白',
       desc: '默认开启。开启后，无论用 Ctrl+G / Cmd+G 快速分组，还是通过白板原生右键菜单的「创建分组」手动创建，所选内容包围盒四周都会统一留出下方设定的同一数值（默认 40px），所以键盘与手动点击创建出的分组边缘距离完全一致。关闭后不再使用自定义数值：快速分组恢复插件默认的固定 40px 留白，手动「创建分组」恢复 Obsidian 原生留白。本开关独立于「Ctrl+G 快速分组」：即使关闭快捷键，只要这里仍开启，手动「创建分组」也会使用下方数值。只改变新建分组时的外框尺寸，不移动或缩放所选内容，也不改动已有分组。',
+    },
+    ignoreEdgesWhenGrouping: {
+      name: '创建分组时忽略所选连线',
+      desc: '默认开启。当你同时选中了节点和连线（例如框选节点时不可避免地误选了一根或多根连线），无论用 Ctrl+G / Cmd+G 快速分组，还是用白板原生右键菜单的「创建分组」，都只按选中的节点计算分组范围和创建分组；所选连线不参与包围盒，不会因为弯线伸到远处或绕到旁边就把分组撑得很大或带偏位置。连线本身不会被删除、改色或改变连接关系，仍保持原样。只选中连线、没有任何选中节点时，沿用原来的连线分组兜底行为。关闭本开关后恢复插件之前的行为：所选连线的范围也会计入分组包围盒。',
     },
     groupPadding: {
       name: '新建分组边缘留白',
@@ -223,6 +277,37 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
       name: '白板内精确搜索',
       desc: '在白板中按 Ctrl/Cmd + F（也可点击右下角控制栏的搜索图标）打开搜索框。默认按字面量匹配并统计每一处出现，支持区分大小写、全词与正则表达式。输入时不会移动视野：命中先全部用高饱和鲜红标在右下角小地图上（包括屏幕外和尚未渲染的卡片），画布上命中的卡片、连线与标签带加粗的鲜红脉冲闪烁描边，当前可见的文字以亮红底深色字高亮；按下「下一处」或 Enter 后才开始逐处跳转。点击搜索框右下方的「范围」可选择是否搜索 Markdown 笔记正文、连线标签、分组标签和网页链接/标题。',
     },
+    canvasControlsHeading: '白板右侧控制栏',
+    sidebarAddControls: {
+      name: '把添加卡片、添加笔记、添加媒体文件移到右侧栏',
+      desc: '开启后（默认开启），白板底部正中原生的「添加卡片」「添加笔记」「添加媒体文件」三个按钮会从底部移除并整体搬入画布右侧竖排控制栏，三个按钮仍合在一个带阴影边框的原生样式控制组里，就像撤销与重做共用一个大项。按钮和图标直接继承右侧栏原生样式，大小与旁边的其他图标完全一致（16px 图标、32px 点击区域）。位置由下方「右侧栏自定义」决定：默认排序把它们排在白板设定之后、撤销与重做之前；若关闭右侧栏自定义，则它们追加在右侧原生控件的最下方。移动的是原生按钮本身：单击添加卡片仍在当前视野中央创建，添加笔记、添加媒体文件仍打开各自的原生面板，按住拖到画布仍在落点创建；导出截图时也会随右侧控制栏一起隐藏。关闭本开关后三个按钮立即回到原生底部位置，不再参与右侧栏排序。',
+    },
+    rightSidebarCustomization: {
+      name: '右侧栏自定义（排序 + 单独隐藏按钮）',
+      desc: '开启后（默认开启），由下方列表接管白板右侧竖排控制栏：拖动每行左侧的手柄，或点击上下箭头调整顺序；点击每行右侧的眼睛按钮即可隐藏或重新显示这一个按钮，隐藏项会变暗并标记「已隐藏」，但位置仍保留，重新显示时回到原来的位置。默认只保留并依次显示：白板设定、添加卡片、添加笔记、添加媒体文件、撤销、重做、在面板中搜索；原生的放大、重置缩放、总览全局、缩小、帮助默认隐藏，全部可用眼睛按钮随时恢复。相邻且原本属于同一大项的可见按钮仍合成一个大项（例如添加三按钮、撤销与重做），并沿用右侧原生 16px 图标。搜索按钮需开启「白板内精确搜索」，添加三按钮需开启上一项迁移开关。关闭本自定义开关后恢复原生右侧控制栏的全部按钮与原顺序；添加按钮是否留在右侧由上一开关单独决定。',
+    },
+    rightSidebarItems: {
+      canvasSettings: '白板设定',
+      addCard: '添加卡片',
+      addNote: '添加笔记',
+      addMedia: '添加媒体文件',
+      undo: '撤销',
+      redo: '重做',
+      search: '在面板中搜索',
+      zoomIn: '放大',
+      zoomReset: '重置缩放',
+      zoomToFit: '总览全局',
+      zoomOut: '缩小',
+      help: '帮助',
+    },
+    rightSidebarHide: '隐藏',
+    rightSidebarShow: '显示',
+    rightSidebarHiddenTag: '已隐藏',
+    rightSidebarReset: '恢复默认布局',
+    autoFitNoteNodes: {
+      name: '拖入笔记时自动展示全貌（完整宽度和高度）',
+      desc: '开启后（默认开启），从右侧栏的「添加笔记」点击或按住拖入白板并选中一篇 Markdown 笔记时，新建的笔记卡片不再固定为只露出局部的 400×400 小正方形，而是自动扩展到这篇笔记的完整全貌。新卡片以 Obsidian 设置页「编辑器」的限制行宽为唯一宽度标准：插件读取 Obsidian 的 --file-line-width（当前为 700px），换算成 Canvas 笔记卡片外框宽度（当前为 753px）。同一行宽设置下所有新笔记都用同一宽度，不再按每篇内容自行计算宽度；正文栏宽与真正 Obsidian 笔记一致，所以自动换行和每一行的转行位置也一致。等原生预览按该宽度完成排版后，再读取整篇内容的完整高度（更新后的《备忘录》为 3917px），把节点高度设为刚好容纳全文（3920px），从首行到最后一行全部可见。最终卡片内部没有纵向截断，也不需要在卡片里滚动找内容；以后在 Obsidian 设置里更改限制行宽，之后新建的笔记会按新标准取宽。笔记原有的标题、段落、表格、列表、图片等 Obsidian 原生预览样式保持不变。只调整这一次新建的默认大小 Markdown 笔记节点，不会改动已有节点、原始笔记文件、图片 / PDF 或 Canvas 文件；对带异步媒体或字体的内容会自动再校正一次高度。关闭本开关后，添加笔记恢复原生固定 400×400 方形卡片。',
+    },
     wheelZoomHeading: '滚轮缩放',
     wheelZoom: {
       name: '滚轮缩放画布',
@@ -239,6 +324,10 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     zoomIndicator: {
       name: '左下角显示缩放倍率',
       desc: '开启后（默认开启），在每个白板视图的左下角实时显示当前画布的缩放百分比，例如 19.8%、100%、6.25%。拖动滚轮、点击缩放按钮、使用快捷键、缩放动画以及「缩放至适合」时读数都会同步变化；只是只读浮层，不拦截鼠标、不参与缩放计算，也不会改动白板内容。关闭后隐藏。',
+    },
+    escOverview: {
+      name: '按 Esc 回到全局视野',
+      desc: '开启后（默认开启），当画布上没有任何选中的节点或连线时，按 Esc 会按此刻的全部内容重新适配窗口，立即回到最新的全局视野。每次按 Esc 都实时重新计算，所以后来新增、移动或调整大小的节点也会包含在内，并不会回到打开文件时的旧位置或旧缩放。只改变视野的缩放和居中位置，不修改、不保存、也不撤销任何节点、连线或文字。原生 Esc 的原有用途全部保留：正在卡片、分组名称或输入框中编辑时先退出编辑；搜索框、菜单或对话框打开时先关闭它们；有选中项时先取消选中，不移动视野，等没有选中项后再按 Esc 才回到全局视野。关闭本开关后恢复原生 Esc。',
     },
     domainModeHeading: '领域模式',
     domainMode: {
@@ -363,6 +452,27 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     toolbarMoveDown: 'Move down',
     toolbarOrderReset: 'Reset to default order',
     styleEnhancements: 'Style enhancements',
+    canvasFont: {
+      name: 'Unified canvas font',
+      desc: 'Choose one font for all canvas text; it applies as soon as you pick it. The drop-down rescans this plugin’s fonts folder every time it opens, so you can add or remove font files there directly.',
+    },
+    canvasFontDefaultOption: 'Obsidian default font',
+    canvasFontImport: 'Import font',
+    canvasFontImportTooltip: 'Choose a .ttf, .otf, .woff, or .woff2 font file from this device, copy it into the plugin’s fonts folder, and apply it to the whole canvas immediately.',
+    canvasFontImporting: 'Importing…',
+    canvasFontOpenFolder: 'Open fonts folder',
+    canvasFontOpenFolderTooltip: 'Open the fonts folder inside this plugin’s directory in your system file manager, where you can copy, delete, or rename font files at any time.',
+    canvasFontStatusEmpty: 'fonts folder is empty · supports .ttf / .otf / .woff / .woff2',
+    canvasFontStatusCount: '{count} font(s) found in the fonts folder · click the drop-down for the latest list',
+    canvasFontStatusUnavailable: 'The fonts folder is unavailable in this environment (desktop only)',
+    nodeBackground: {
+      name: 'Deepen node backgrounds',
+      desc: 'Enabled by default. Deepens the bottom background of ordinary text, note, file, image, and link cards so text is easier to read. In dark themes, uncolored nodes move toward pure black as strength rises, while colored nodes keep their hue as richer dark colors. Light themes keep the adaptive pale-tint treatment for dark text. The canvas background, group frames, edges, and text colors are untouched. Turn off to restore native backgrounds while keeping your strength value.',
+    },
+    nodeBackgroundStrength: {
+      name: 'Node background strength (0–100)',
+      desc: 'Works like increasing the opacity of the color behind the text: higher values make the background deeper and more substantial; 0 keeps the native background, and 100 is the strongest boost. In dark themes, uncolored nodes blend toward pure black in proportion to strength: 70 means 70% pure black, and 100 is pure black. Colored nodes keep their hue and use up to a 40% deep tint. Drag the slider or type a number, then press Enter or click elsewhere to apply. Values are rounded, clamped to 0–100, saved automatically, and applied to every open canvas immediately. Default 70; lower it if bright node colors feel harsh.',
+    },
     nodeStyles: {
       name: 'Node styles',
       desc: 'When nodes are selected, choose a shape (circle, diamond, or hexagon), a border style (dashed, dotted, or none), and border thickness. Styles are saved in the enhancer field of the .canvas file.',
@@ -399,6 +509,10 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     customGroupPadding: {
       name: 'Custom padding for new groups',
       desc: 'Enabled by default. When on, groups created with Ctrl+G quick grouping and groups created manually through Canvas’s native context-menu Create group action both leave the same configurable gap around the selection’s bounding box (40 px by default), so keyboard-created and manually created groups have identical spacing around their contents. When off, the custom value is ignored: quick grouping returns to the plugin’s fixed 40 px default, and manual Create group returns to Obsidian’s native padding. This switch is independent of Ctrl+G quick grouping: even if the shortcut is off, manual group creation still uses the value below while this option remains on. It only changes the new group’s outer rectangle; selected content and existing groups are never moved, resized, or modified.',
+    },
+    ignoreEdgesWhenGrouping: {
+      name: 'Ignore selected edges when creating groups',
+      desc: 'Enabled by default. When both nodes and edges are selected—for example, when a marquee unavoidably catches one or more connectors while selecting cards—both Ctrl+G / Cmd+G quick grouping and Canvas’s native context-menu Create group compute the new group only from the selected nodes. Selected edges no longer contribute to the bounding box, so a curved connector reaching far away or off to the side cannot inflate or offset the group. The edges themselves stay untouched: they are not deleted, recolored, or reconnected. If only edges are selected and no nodes are selected, the previous edge-grouping fallback remains available. Turn this off to restore the earlier plugin behavior where selected edges also count toward the group bounds.',
     },
     groupPadding: {
       name: 'Padding around new groups',
@@ -466,6 +580,37 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
       name: 'Precise in-canvas search',
       desc: 'Press Ctrl/Cmd + F in a canvas (or click the search icon in the bottom-right controls) to open the search box. By default, it matches literal text and counts every occurrence, with options for case-sensitive, whole-word, and regular-expression matching. Typing does not move the viewport: all matches are first marked in vivid red on the bottom-right minimap, including off-screen cards and cards not yet rendered. Matching cards, edges, and labels on the canvas get a thick, bright-red pulsing outline, and visible matched text is highlighted with a bright red background and dark lettering. Use Next or press Enter to start jumping between matches one by one. Click Scope at the bottom right of the search box to choose whether to search Markdown note bodies, edge labels, group labels, and web links or titles.',
     },
+    canvasControlsHeading: 'Canvas right-side controls',
+    sidebarAddControls: {
+      name: 'Move Add card, Add note, and Add media to the right-side controls',
+      desc: 'Enabled by default. The three native creation buttons at the bottom center of a canvas — Add card, Add note, and Add media file — are removed from the bottom and moved together into the vertical controls on the right side. All three share one raised, bordered native-style control group, just like Undo and Redo share one group. The buttons and icons inherit the native right-side styles, so their size matches the neighboring icons exactly (16 px icons in 32 px hit areas). Their position is decided by Customize the right-side controls below: the default layout places them after Canvas settings and before Undo/Redo; with customization turned off they are appended at the very bottom of the native right-side controls. The original native buttons themselves are moved: clicking still creates a card at the center of the view or opens the native note/media pickers, and dragging onto the canvas still creates at the drop point. They also hide with the right-side controls during exports and screenshots. Turn this switch off to return all three buttons to their original bottom-center position immediately; they then no longer take part in right-side ordering.',
+    },
+    rightSidebarCustomization: {
+      name: 'Customize the right-side controls (reorder + hide individual buttons)',
+      desc: 'Enabled by default. When on, the list below controls the vertical toolbar on the right side of every canvas. Drag the handle on the left of a row, or click the up and down arrows, to reorder it. Click the eye button on the right of any row to hide or show that single control; hidden rows are dimmed and marked Hidden, but keep their place so they return to the same slot when shown again. By default only these controls are kept, in this order: Canvas settings, Add card, Add note, Add media file, Undo, Redo, and Search in panel. The native Zoom in, Reset zoom, Zoom to fit, Zoom out, and Help controls are hidden by default and can all be restored with their eye buttons. Adjacent visible buttons that originally shared one native group still share one raised group (for example the three Add buttons, and Undo with Redo) and keep their native 16 px icons. Search requires Precise in-canvas search to be enabled; the three Add buttons require the relocation switch above. Turn this customization switch off to restore every native right-side control in its original order; the switch above still decides separately whether the Add buttons stay on the right.',
+    },
+    rightSidebarItems: {
+      canvasSettings: 'Canvas settings',
+      addCard: 'Add card',
+      addNote: 'Add note',
+      addMedia: 'Add media file',
+      undo: 'Undo',
+      redo: 'Redo',
+      search: 'Search in panel',
+      zoomIn: 'Zoom in',
+      zoomReset: 'Reset zoom',
+      zoomToFit: 'Zoom to fit',
+      zoomOut: 'Zoom out',
+      help: 'Help',
+    },
+    rightSidebarHide: 'Hide',
+    rightSidebarShow: 'Show',
+    rightSidebarHiddenTag: 'Hidden',
+    rightSidebarReset: 'Reset to default layout',
+    autoFitNoteNodes: {
+      name: 'Show the whole note when adding or dragging it in (full width and height)',
+      desc: 'Enabled by default. When you click Add note in the right-side controls or drag that button onto the canvas and choose a Markdown note, the new note card is no longer left as a 400×400 square that only reveals a small part of it. The new card uses Obsidian’s readable line width from Settings → Editor as its only width standard: the plugin reads Obsidian’s --file-line-width (currently 700 px) and converts it to a Canvas note-card outer width (currently 753 px). Every newly added note uses that same width instead of guessing a width from its own content; its text column and wrapping match a real Obsidian note line for line. Once the native preview has reflowed at that width, the plugin reads the complete content height (3917 px for the updated memo) and sets the node height so everything fits (3920 px) from the first line to the last. If you change the editor line-width setting later, notes added afterwards follow the new standard. The finished card has no vertical clipping and needs no internal scrolling to find content; the note’s native headings, paragraphs, tables, lists, images, and other preview styling are unchanged. Only the newly created default-sized Markdown note node is adjusted; existing nodes, the original note file, images, PDFs, and Canvas files are untouched. Content with asynchronous media or fonts gets one extra height correction. Turn this off to restore the native fixed 400×400 square note card.',
+    },
     wheelZoomHeading: 'Wheel zoom',
     wheelZoom: {
       name: 'Zoom the canvas with the mouse wheel',
@@ -482,6 +627,10 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     zoomIndicator: {
       name: 'Show zoom percentage in the bottom-left corner',
       desc: 'Enabled by default. Each canvas view shows its current zoom percentage in real time at the bottom-left corner, for example 19.8%, 100%, or 6.25%. The reading follows mouse-wheel zooming, zoom buttons, shortcuts, zoom animations, and Zoom to fit. It is a read-only overlay: it never intercepts the pointer, never affects zoom calculations, and never modifies canvas content. Turn this off to hide it.',
+    },
+    escOverview: {
+      name: 'Press Esc to return to the global view',
+      desc: 'Enabled by default. When nothing is selected on the canvas, pressing Esc re-fits the window to all of its current contents and returns you to the latest full overview. The fit is recalculated every time, so nodes added, moved, or resized later are included; it never returns to a stale position or zoom from when the file was opened. Only the viewport zoom and centering change: no nodes, edges, or text are edited, saved, or undone. Every native use of Esc still comes first: while editing a card, group name, or input it exits editing; an open search box, menu, or dialog closes first; when nodes or edges are selected it only cancels the selection and does not move the view. Once nothing is selected, the next Esc returns to the global view. Turn this off to restore native Esc.',
     },
     domainModeHeading: 'Domain mode',
     domainMode: {

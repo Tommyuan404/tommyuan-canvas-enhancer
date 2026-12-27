@@ -6,6 +6,10 @@ import { HighResExporter } from './features/high-res-export';
 import { normalizeHdExportQuality } from './features/high-res-export-plan';
 import { normalizeSettingsLanguage } from './i18n/settings';
 import { normalizeToolbarOrder } from './toolbar-order';
+import {
+  normalizeRightSidebarHidden,
+  normalizeRightSidebarOrder,
+} from './right-sidebar-order';
 import { CanvasEnhancerSettingTab, DEFAULT_SETTINGS } from './settings';
 import { CanvasEnhancerSettings } from './types';
 import { PopupMenuUI } from './ui/popup';
@@ -16,6 +20,14 @@ import {
   normalizeDomainModeMaxFont,
   normalizeDomainModeThreshold,
 } from './canvas/domain-mode';
+import { normalizeCanvasFontFamily } from './canvas/canvas-font';
+import { normalizeNodeBackgroundStrength } from './canvas/node-background';
+import {
+  CanvasFontLibrary,
+  buildImportedFontAlias,
+  normalizeCanvasFontFile,
+  quoteCssFontFamily,
+} from './canvas/canvas-font-library';
 import { normalizeGroupPadding } from './canvas/group-padding';
 import {
   ALIGN_ACTIONS,
@@ -26,11 +38,14 @@ import {
 export default class CanvasEnhancerPlugin extends Plugin {
   settings!: CanvasEnhancerSettings;
   manager!: CanvasManager;
+  fontLibrary!: CanvasFontLibrary;
   ui!: PopupMenuUI;
   highResExporter!: HighResExporter;
 
   async onload(): Promise<void> {
     await this.loadSettings();
+    this.fontLibrary = new CanvasFontLibrary(this);
+    await this.fontLibrary.restore();
 
     this.manager = new CanvasManager(this);
     this.ui = new PopupMenuUI(this);
@@ -70,6 +85,7 @@ export default class CanvasEnhancerPlugin extends Plugin {
       'keydown',
       (ev: KeyboardEvent) => {
         if (this.manager.handleSearchShortcut(ev)) return;
+        if (this.manager.handleEscOverviewShortcut(ev)) return;
         if (this.manager.handleGroupShortcut(ev)) return;
         this.manager.handleAlignShortcutKeyDown(ev);
       },
@@ -79,6 +95,7 @@ export default class CanvasEnhancerPlugin extends Plugin {
 
   onunload(): void {
     this.manager?.destroy();
+    this.fontLibrary?.dispose();
   }
 
   async loadSettings(): Promise<void> {
@@ -94,8 +111,29 @@ export default class CanvasEnhancerPlugin extends Plugin {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
     this.settings.language = normalizeSettingsLanguage(this.settings.language);
     this.settings.toolbarOrder = normalizeToolbarOrder(this.settings.toolbarOrder);
+    // 字体只允许来自插件 fonts 文件夹。旧版手动填写的系统/通用字体族（例如 fangsong）
+    // 不再作为隐藏候选项保留；没有选中文件夹文件时统一回到 Obsidian 原生字体并写回设置。
+    const savedCanvasFontFamily = normalizeCanvasFontFamily(this.settings.canvasFontFamily);
+    const savedCanvasFontFile = normalizeCanvasFontFile(this.settings.canvasFontFile);
+    const expectedCanvasFontFamily = savedCanvasFontFile
+      ? normalizeCanvasFontFamily(quoteCssFontFamily(buildImportedFontAlias(savedCanvasFontFile)))
+      : '';
+    const canvasFontSettingsChanged = savedCanvasFontFamily !== expectedCanvasFontFamily;
+    this.settings.canvasFontFamily = expectedCanvasFontFamily;
+    this.settings.canvasFontFile = savedCanvasFontFile;
     this.settings.customColors = parseColorList(this.settings.customColors);
+    this.settings.enableNodeBackground = this.settings.enableNodeBackground !== false;
+    this.settings.nodeBackgroundStrength = normalizeNodeBackgroundStrength(
+      this.settings.nodeBackgroundStrength,
+    );
     this.settings.enableZoomIndicator = this.settings.enableZoomIndicator !== false;
+    this.settings.enableEscOverview = this.settings.enableEscOverview !== false;
+    this.settings.enableSidebarAddControls = this.settings.enableSidebarAddControls !== false;
+    this.settings.enableRightSidebarCustomization =
+      this.settings.enableRightSidebarCustomization !== false;
+    this.settings.enableAutoFitNoteNodes = this.settings.enableAutoFitNoteNodes !== false;
+    this.settings.rightSidebarOrder = normalizeRightSidebarOrder(this.settings.rightSidebarOrder);
+    this.settings.rightSidebarHidden = normalizeRightSidebarHidden(this.settings.rightSidebarHidden);
     this.settings.enableEnhancedConnectionSnap = this.settings.enableEnhancedConnectionSnap !== false;
     this.settings.enableDomainMode = this.settings.enableDomainMode !== false;
     this.settings.domainModeDisplay = normalizeDomainModeDisplay(this.settings.domainModeDisplay);
@@ -117,6 +155,7 @@ export default class CanvasEnhancerPlugin extends Plugin {
     );
     this.settings.hdExportQuality = normalizeHdExportQuality(this.settings.hdExportQuality);
     this.settings.enableMarqueeSelectEdges = this.settings.enableMarqueeSelectEdges !== false;
+    this.settings.ignoreEdgesWhenGrouping = this.settings.ignoreEdgesWhenGrouping !== false;
     const rawShortcuts =
       loaded.alignShortcuts &&
       typeof loaded.alignShortcuts === 'object' &&
@@ -133,11 +172,19 @@ export default class CanvasEnhancerPlugin extends Plugin {
       shortcuts[action.id] = normalizeShortcutSequence(shortcuts[action.id] || '');
     }
     this.settings.alignShortcuts = shortcuts;
-    if (removedLegacySettings || migrated.changed) await this.saveData(this.settings);
+    if (removedLegacySettings || migrated.changed || canvasFontSettingsChanged) {
+      await this.saveData(this.settings);
+    }
   }
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
     this.manager?.refreshAll();
+    // 字体切换后，领域模式居中标题的字形宽度会变化。先按新字体重测适配字号；
+    // 若字体通过 @font-face 异步加载，就绪后再重测一次。
+    this.manager?.invalidateDomainFits();
+    activeDocument.fonts?.ready
+      .then(() => this.manager?.invalidateDomainFits())
+      .catch(() => undefined);
   }
 }
