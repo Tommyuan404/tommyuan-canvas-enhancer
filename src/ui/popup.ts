@@ -753,7 +753,18 @@ export class PopupMenuUI {
           'data-tooltip-position': 'top',
         },
       });
-      btn.createDiv({ cls: 'ce-swatch-icon ' + option.icon });
+      if (option.icon === 'ce-shape-hexagon') {
+        const svg = createSvg('svg');
+        svg.classList.add('ce-swatch-icon', 'ce-shape-hexagon');
+        svg.setAttribute('viewBox', '0 0 16 14');
+        svg.setAttribute('aria-hidden', 'true');
+        const polygon = createSvg('polygon');
+        polygon.setAttribute('points', '4,0.75 12,0.75 15.25,7 12,13.25 4,13.25 0.75,7');
+        svg.appendChild(polygon);
+        btn.appendChild(svg);
+      } else {
+        btn.createDiv({ cls: 'ce-swatch-icon ' + option.icon });
+      }
       btn.addEventListener('click', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();

@@ -164,6 +164,20 @@ function ensureShapeOutline(nodeEl: HTMLElement): SVGSVGElement {
   return svg;
 }
 
+function ensureShapeFill(nodeEl: HTMLElement): SVGSVGElement {
+  let svg = nodeEl.querySelector<SVGSVGElement>(':scope > svg.ce-shape-fill');
+  if (!svg) {
+    svg = createSvg('svg');
+    svg.classList.add('ce-shape-fill');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    const polygon = createSvg('polygon');
+    svg.appendChild(polygon);
+    nodeEl.insertBefore(svg, nodeEl.firstChild);
+  }
+  return svg;
+}
+
 function polygonPoints(shape: string, width: number, height: number): string {
   const w = Math.max(1, width);
   const h = Math.max(1, height);
@@ -184,31 +198,52 @@ export function applyNodeStyle(node: CanvasNodeLike): void {
   const shape = resolveShape(node);
   const border = style.border && style.border !== 'solid' ? style.border : undefined;
   const width = style.width || undefined;
+  const isPolygon = shape === 'diamond' || shape === 'hexagon';
+
+  // 多边形不再用受限的 CSS 几何裁切，而由下方 SVG 填充层绘制。
+  // 先暂时撤下形状标记，读取原生容器在当前主题、节点颜色和底色设置下的真实颜色，
+  // 再交给下方 SVG 填充与描边层；读取发生在同一任务内，不会出现可见闪烁。
+  let shapeFillColor = '';
+  let shapeBorderColor = '';
+  if (isPolygon) {
+    el.removeAttribute('data-ce-shape');
+    try {
+      const computed = getComputedStyle(node.containerEl);
+      shapeFillColor = computed.backgroundColor;
+      shapeBorderColor = computed.borderTopColor;
+    } catch {
+      /* ignore */
+    }
+  }
 
   setAttr(el, 'data-ce-shape', shape);
   setAttr(el, 'data-ce-border', border);
   setAttr(el, 'data-ce-width', width);
 
-  const isPolygon = shape === 'diamond' || shape === 'hexagon';
   if (isPolygon) {
     const svg = ensureShapeOutline(el);
-    svg.setAttribute(
-      'viewBox',
-      `0 0 ${Math.max(1, Math.round(node.width))} ${Math.max(1, Math.round(node.height))}`,
-    );
-    const polygon = svg.querySelector('polygon');
-    if (polygon) polygon.setAttribute('points', polygonPoints(shape, node.width, node.height));
-    // 记录原生边框颜色，供多边形描边使用
-    try {
-      const color = getComputedStyle(node.containerEl).borderTopColor;
-      if (color && color !== 'transparent' && color !== 'rgba(0, 0, 0, 0)') {
-        el.style.setProperty('--ce-shape-border-color', color);
-      }
-    } catch {
-      /* ignore */
+    const fillSvg = ensureShapeFill(el);
+    const viewBox = `0 0 ${Math.max(1, Math.round(node.width))} ${Math.max(1, Math.round(node.height))}`;
+    const points = polygonPoints(shape, node.width, node.height);
+    svg.setAttribute('viewBox', viewBox);
+    fillSvg.setAttribute('viewBox', viewBox);
+    svg.querySelector('polygon')?.setAttribute('points', points);
+    fillSvg.querySelector('polygon')?.setAttribute('points', points);
+    if (shapeFillColor && shapeFillColor !== 'transparent' && shapeFillColor !== 'rgba(0, 0, 0, 0)') {
+      el.style.setProperty('--ce-shape-fill-color', shapeFillColor);
+    } else {
+      el.style.removeProperty('--ce-shape-fill-color');
+    }
+    if (shapeBorderColor && shapeBorderColor !== 'transparent' && shapeBorderColor !== 'rgba(0, 0, 0, 0)') {
+      el.style.setProperty('--ce-shape-border-color', shapeBorderColor);
+    } else {
+      el.style.removeProperty('--ce-shape-border-color');
     }
   } else {
     el.querySelector(':scope > svg.ce-shape-outline')?.remove();
+    el.querySelector(':scope > svg.ce-shape-fill')?.remove();
+    el.style.removeProperty('--ce-shape-fill-color');
+    el.style.removeProperty('--ce-shape-border-color');
   }
 }
 
@@ -218,8 +253,10 @@ export function clearNodeStyleAttrs(node: CanvasNodeLike): void {
   el.removeAttribute('data-ce-shape');
   el.removeAttribute('data-ce-border');
   el.removeAttribute('data-ce-width');
+  el.style.removeProperty('--ce-shape-fill-color');
   el.style.removeProperty('--ce-shape-border-color');
   el.querySelector(':scope > svg.ce-shape-outline')?.remove();
+  el.querySelector(':scope > svg.ce-shape-fill')?.remove();
 }
 
 export function applyEdgeStyle(edge: CanvasEdgeLike): void {

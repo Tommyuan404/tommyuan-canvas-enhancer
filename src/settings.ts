@@ -192,15 +192,24 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
   }
 
   /**
-   * The tab still uses its custom imperative layout. Returning an empty
-   * definition list lets Obsidian render that layout as the supported fallback.
+   * Present the custom layout through the declarative settings API.
+   * The single render definition is replaced with the plugin's full control
+   * groups, so no deprecated display() override is needed on Obsidian 1.13+.
    */
   getSettingDefinitions(): SettingDefinitionItem[] {
-    return [];
+    return [
+      {
+        name: this.plugin.manifest.name,
+        searchable: false,
+        render: (setting) => {
+          setting.settingEl.addClass('ce-settings-imperative');
+          this.renderSettings(setting.settingEl);
+        },
+      },
+    ];
   }
 
-  display(): void {
-    const { containerEl } = this;
+  private renderSettings(containerEl: HTMLElement): void {
     containerEl.empty();
 
     const settings = this.plugin.settings;
@@ -1337,16 +1346,14 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
    * 若正在使用的字体文件已被手动删除，会注销已加载字形并恢复原生字体、保存设置。
    */
   private populateCanvasFontDropdown(select: HTMLSelectElement, preferredValue?: string): void {
-    const doc = select.ownerDocument;
     const settings = this.plugin.settings;
     const english = this.fontUiIsEnglish();
     const copy = SETTINGS_TEXT[english ? 'en' : 'zh'];
     const files = this.plugin.fontLibrary.listFontFiles();
     const addOption = (value: string, label: string) => {
-      const option = doc.createElement('option');
+      const option = select.createEl('option');
       option.value = value;
       option.textContent = label;
-      select.appendChild(option);
     };
     const status = select
       .closest('.ce-canvas-font-setting')
@@ -1466,13 +1473,14 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
 
   /** 打开系统文件选择器；选定字体后才开始读取，取消不会改变当前字体。 */
   private pickImportedFontFile(button: ButtonComponent, onImported: (fileName: string) => void): void {
-    const doc = this.containerEl.ownerDocument;
-    const input = doc.createElement('input');
-    input.type = 'file';
-    input.accept = IMPORTED_FONT_FILE_ACCEPT;
-    input.className = 'ce-canvas-font-file-input';
-    input.setAttribute('aria-hidden', 'true');
-    doc.body.appendChild(input);
+    const input = this.containerEl.ownerDocument.body.createEl('input', {
+      cls: 'ce-canvas-font-file-input',
+      attr: {
+        type: 'file',
+        accept: IMPORTED_FONT_FILE_ACCEPT,
+        'aria-hidden': 'true',
+      },
+    });
     const cleanup = () => input.remove();
     input.addEventListener(
       'change',

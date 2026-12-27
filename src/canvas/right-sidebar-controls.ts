@@ -154,8 +154,9 @@ export class CanvasRightSidebarControls {
     if (buttons.length !== 3) {
       throw new Error(`Expected 3 native canvas add buttons, found ${buttons.length}`);
     }
-    const group = this.controlsEl.ownerDocument.createElement('div');
-    group.className = `canvas-control-group mod-raised ${ADD_GROUP_CLASS}`;
+    const group = this.controlsEl.createDiv({
+      cls: `canvas-control-group mod-raised ${ADD_GROUP_CLASS}`,
+    });
     this.addGroupEl = group;
     for (const el of buttons) {
       this.relocated.push({
@@ -199,8 +200,7 @@ export class CanvasRightSidebarControls {
         continue;
       }
       if (currentRunOwner !== item.originalParent || !currentRunEl) {
-        const wrapper = this.controlsEl.ownerDocument.createElement('div');
-        wrapper.className = CUSTOM_GROUP_CLASS;
+        const wrapper = this.controlsEl.createDiv({ cls: CUSTOM_GROUP_CLASS });
         if (item.originalParent === this.addGroupEl) {
           wrapper.classList.add('ce-right-sidebar-add-run');
         }

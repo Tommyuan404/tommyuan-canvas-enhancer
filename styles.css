@@ -7,16 +7,28 @@
    变量只设置在启用了自定义字体的 .canvas-wrapper 上；控件栏、侧栏、菜单
    和插件自己的搜索 / 小地图 / 缩放读数不在作用范围内。
    --------------------------------------------------------------------- */
-.canvas-wrapper.ce-canvas-custom-font .canvas-node,
-.canvas-wrapper.ce-canvas-custom-font .canvas-node *:not(mjx-container):not(mjx-container *),
-.canvas-wrapper.ce-canvas-custom-font .canvas-path-label-wrapper,
-.canvas-wrapper.ce-canvas-custom-font .canvas-path-label-wrapper *,
-.canvas-wrapper.ce-canvas-custom-font .ce-domain-group-title,
-.canvas-wrapper.ce-canvas-custom-font .ce-domain-group-title * {
-  font-family: var(--ce-canvas-font-family) !important;
+.canvas-wrapper.ce-canvas-custom-font.ce-canvas-custom-font .canvas-node,
+.canvas-wrapper.ce-canvas-custom-font.ce-canvas-custom-font .canvas-node *:not(.MathJax):not(.MathJax *),
+.canvas-wrapper.ce-canvas-custom-font.ce-canvas-custom-font .canvas-path-label-wrapper,
+.canvas-wrapper.ce-canvas-custom-font.ce-canvas-custom-font .canvas-path-label-wrapper *,
+.canvas-wrapper.ce-canvas-custom-font.ce-canvas-custom-font .ce-domain-group-title,
+.canvas-wrapper.ce-canvas-custom-font.ce-canvas-custom-font .ce-domain-group-title * {
+  font-family: var(--ce-canvas-font-family);
 }
 
 /* 数学公式的字形由 MathJax 专用字体排印；自定义正文字体时保持公式不变。 */
+
+/* 声明式设置页用一条 render 定义承载插件的完整原生控件布局；
+   这一层只是透明宿主，不参与原生 setting-item 的间距、边框或弹性布局。 */
+.setting-items > .setting-item.ce-settings-imperative {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
 
 /* ---------------------------------------------------------------------
    节点底色加深
@@ -24,30 +36,54 @@
    不改白板背景、分组外框、文字颜色、边框样式、连线或图片本身；开关关闭或
    强度为 0 时 wrapper 上不带 ce-node-bg-boost，原生规则完全接管。
    --------------------------------------------------------------------- */
-.canvas-wrapper.ce-node-bg-boost .canvas-node:not(.canvas-node-group):not(.is-dummy) > .canvas-node-container {
-  background-color: color-mix(in srgb, var(--canvas-color) var(--ce-node-bg-mix, 0%), var(--background-primary)) !important;
+.canvas-wrapper.ce-node-bg-boost.ce-node-bg-boost .canvas-node:not(.canvas-node-group):not(.is-dummy):not([data-ce-shape="diamond"]):not([data-ce-shape="hexagon"]) > .canvas-node-container {
+  background-color: color-mix(in srgb, var(--canvas-color) var(--ce-node-bg-mix, 0%), var(--background-primary));
 }
 
 /* 暗色主题的未设色普通节点单独处理：不再混入灰色，而是按强度直接向纯黑 #000000 靠拢。
    70 → 70% 纯黑 + 30% 原生主题底色；100 → 纯黑；0 或关闭时不带类名，完全原生。
    彩色节点带 is-themed，仍使用上面的节点色增强规则；亮色主题也不走这条纯黑规则。 */
-.theme-dark .canvas-wrapper.ce-node-bg-boost .canvas-node:not(.canvas-node-group):not(.is-dummy):not(.is-themed) > .canvas-node-container {
-  background-color: color-mix(in srgb, #000000 var(--ce-node-bg-black-mix, 0%), var(--background-primary)) !important;
+.theme-dark .canvas-wrapper.ce-node-bg-boost.ce-node-bg-boost .canvas-node:not(.canvas-node-group):not(.is-dummy):not(.is-themed):not([data-ce-shape="diamond"]):not([data-ce-shape="hexagon"]) > .canvas-node-container {
+  background-color: color-mix(in srgb, #000000 var(--ce-node-bg-black-mix, 0%), var(--background-primary));
 }
 
 /* ---------------------------------------------------------------------
-   节点形状（正圆形使用 border-radius，菱形 / 六边形使用 clip-path）
+   节点形状：正圆形使用 border-radius；菱形 / 六边形由 SVG 填充与描边绘制。
+   原生矩形容器在多边形模式下只保留内容与交互层，底色、边框和阴影由 SVG 接管。
    --------------------------------------------------------------------- */
 .canvas-node[data-ce-shape="circle"] > .canvas-node-container {
   border-radius: 50%;
 }
 
-.canvas-node[data-ce-shape="diamond"] > .canvas-node-container {
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+.canvas-node[data-ce-shape="diamond"] > .canvas-node-container,
+.canvas-node[data-ce-shape="hexagon"] > .canvas-node-container {
+  position: relative;
+  z-index: 1;
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
-.canvas-node[data-ce-shape="hexagon"] > .canvas-node-container {
-  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+/* 设色节点原生会给内容层再叠一层色底；多边形模式下底色已由 SVG 一次画好。 */
+.canvas-node[data-ce-shape="diamond"] > .canvas-node-container > .canvas-node-content,
+.canvas-node[data-ce-shape="hexagon"] > .canvas-node-container > .canvas-node-content {
+  background-color: transparent;
+}
+
+/* 填充层位于内容容器下方；颜色由 JS 按当前主题、节点颜色与底色设置实时读取。 */
+.canvas-node > svg.ce-shape-fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.canvas-node > svg.ce-shape-fill polygon {
+  fill: var(--ce-shape-fill-color, var(--background-secondary));
+  stroke: none;
 }
 
 /* 多边形形状的 SVG 描边层 */
@@ -371,9 +407,9 @@
 /* 字体下拉框保持 180px，不受 Obsidian 下拉组件默认最小宽度影响。 */
 .setting-item-control select.ce-canvas-font-select.dropdown {
   flex: 0 0 auto;
-  width: min(180px, 26vw) !important;
-  min-width: 0 !important;
-  max-width: min(180px, 26vw) !important;
+  width: min(180px, 26vw);
+  min-width: 0;
+  max-width: min(180px, 26vw);
   height: 32px;
 }
 
@@ -721,8 +757,12 @@
 
 .ce-swatch-icon.ce-shape-hexagon {
   border: none;
-  background: currentColor;
-  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  background: none;
+  overflow: visible;
+}
+
+.ce-swatch-icon.ce-shape-hexagon polygon {
+  fill: currentColor;
 }
 
 /* 边框小图标 */
@@ -1507,33 +1547,33 @@
    退出时两者反向回到各自原生状态，任意时刻两边透明度之和保持 100%。 */
 .canvas-wrapper.ce-domain-active .canvas-edges > g:not(.ce-domain-edge-kept),
 .canvas-wrapper.ce-domain-active .canvas-path-label-wrapper:not(.ce-domain-edge-kept) {
-  opacity: 0 !important;
-  pointer-events: none !important;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .canvas-wrapper.ce-domain-animating .canvas-edges > g,
 .canvas-wrapper.ce-domain-animating .canvas-path-label-wrapper {
-  transition: opacity var(--ce-domain-fade-duration, 450ms) ease-in-out !important;
+  transition: opacity var(--ce-domain-fade-duration, 450ms) ease-in-out;
 }
 
 /* 关闭“同时显示原生分组左上角标题”时，才淡出原生小标签；开启时原生彩色标签与居中大标题并存。 */
 .canvas-wrapper.ce-domain-animating .canvas-node-group.ce-domain-managed > .canvas-group-label {
-  transition: opacity var(--ce-domain-fade-duration, 450ms) ease-in-out !important;
+  transition: opacity var(--ce-domain-fade-duration, 450ms) ease-in-out;
 }
 
 .canvas-wrapper.ce-domain-active.ce-domain-hide-native-labels .canvas-node-group.ce-domain-managed > .canvas-group-label {
-  opacity: 0 !important;
-  pointer-events: none !important;
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* 最外层领域内的普通卡片暂时隐藏，只留下分组结构区域与居中标题；数据本身完全不动。 */
 .canvas-wrapper.ce-domain-animating .canvas-node.ce-domain-content-hidden {
-  transition: opacity var(--ce-domain-fade-duration, 450ms) ease-in-out !important;
+  transition: opacity var(--ce-domain-fade-duration, 450ms) ease-in-out;
 }
 
 .canvas-wrapper.ce-domain-active .canvas-node.ce-domain-content-hidden {
-  opacity: 0 !important;
-  pointer-events: none !important;
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* 共存渐显（实验模式）：缩远时大标题 100% 与半透明分组内容同时可见；
@@ -1541,22 +1581,22 @@
    透明度完全由缩放进度写入的 CSS 变量驱动，不使用定时过渡，往回缩小自动反向。
    这里刻意不添加 ce-domain-active，避免命中原有模式的隐藏 / 禁用指针规则。 */
 .canvas-wrapper.ce-domain-coexist-active .ce-domain-layer > .ce-domain-group-title {
-  opacity: var(--ce-domain-coexist-title-opacity, 1) !important;
-  transition: none !important;
+  opacity: var(--ce-domain-coexist-title-opacity, 1);
+  transition: none;
 }
 
 .canvas-wrapper.ce-domain-coexist-active .canvas-node.ce-domain-coexist-content {
-  opacity: var(--ce-domain-coexist-content-opacity, 1) !important;
+  opacity: var(--ce-domain-coexist-content-opacity, 1);
 }
 
 .canvas-wrapper.ce-domain-coexist-active .canvas-edges > g.ce-domain-coexist-content,
 .canvas-wrapper.ce-domain-coexist-active .canvas-path-label-wrapper.ce-domain-coexist-content {
-  opacity: var(--ce-domain-coexist-content-opacity, 1) !important;
+  opacity: var(--ce-domain-coexist-content-opacity, 1);
 }
 
 .canvas-wrapper.ce-domain-coexist-active.ce-domain-hide-native-labels .canvas-node-group.ce-domain-managed > .canvas-group-label {
-  opacity: 0 !important;
-  pointer-events: none !important;
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* 领域模式设置分组：只用普通文字标题与说明区分归属，不使用任何彩色卡片、色条或徽标。 */
@@ -1623,10 +1663,10 @@
 /* 添加笔记自动全貌：外框按编辑器行宽标准换算成 Canvas 卡片宽度（700px → 753px），
    内部正文列固定为该节点创建时保存的真实编辑器限制行宽，居中排版，换行位置与真正笔记一致。 */
 .canvas-node.ce-note-editor-line-width .markdown-preview-view .markdown-preview-sizer {
-  width: var(--ce-note-editor-line-width) !important;
-  max-width: 100% !important;
-  margin-left: auto !important;
-  margin-right: auto !important;
+  width: var(--ce-note-editor-line-width);
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 /* =====================================================================
@@ -1634,7 +1674,7 @@
    ===================================================================== */
 /* 三个按钮移入控制栏后，原生底部菜单已空，隐藏以免保留占位或背景。 */
 .canvas-wrapper.ce-sidebar-add-controls-moved > .canvas-card-menu {
-  display: none !important;
+  display: none;
 }
 
 /* 新控制组沿用原生 canvas-control-group / canvas-control-item 的尺寸、阴影、悬停与边框；
@@ -1654,9 +1694,9 @@
 }
 
 /* 自定义排序时，被隐藏的单项和不参与布局的原生源分组完全不占位。 */
-.ce-right-control-hidden,
-.ce-right-control-source-hidden {
-  display: none !important;
+.ce-right-control-hidden.ce-right-control-hidden,
+.ce-right-control-source-hidden.ce-right-control-source-hidden {
+  display: none;
 }
 
 /* 移动端原生隐藏底部创建菜单时，不在右侧栏额外显示这组按钮。 */

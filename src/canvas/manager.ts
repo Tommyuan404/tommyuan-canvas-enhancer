@@ -2571,11 +2571,10 @@ export class CanvasManager {
     let layer = state.domainLayer ?? null;
     if (layer && layer.parentElement === canvas.canvasEl) return layer;
     layer?.remove();
-    const doc = canvas.wrapperEl?.ownerDocument ?? activeDocument;
-    layer = doc.createElement('div');
-    layer.className = 'ce-domain-layer';
-    layer.setAttribute('aria-hidden', 'true');
-    canvas.canvasEl.appendChild(layer);
+    layer = canvas.canvasEl.createDiv({
+      cls: 'ce-domain-layer',
+      attr: { 'aria-hidden': 'true' },
+    });
     state.domainLayer = layer;
     state.domainTitles?.clear();
     return layer;
@@ -2590,14 +2589,11 @@ export class CanvasManager {
       state.domainTitles ?? (state.domainTitles = new Map<string, DomainTitleEntry>());
     let entry = titles.get(group.id);
     if (!entry) {
-      const doc = layer.ownerDocument;
-      const el = doc.createElement('div');
-      el.className = 'ce-domain-group-title';
-      const textEl = doc.createElement('span');
-      textEl.className = 'ce-domain-group-title-text';
-      textEl.textContent = group.label;
-      el.appendChild(textEl);
-      layer.appendChild(el);
+      const el = layer.createDiv({ cls: 'ce-domain-group-title' });
+      const textEl = el.createSpan({
+        cls: 'ce-domain-group-title-text',
+        text: group.label,
+      });
       entry = {
         el,
         textEl,
@@ -3203,11 +3199,10 @@ export class CanvasManager {
     if (!host) return;
     if (!el || !el.isConnected || el.parentElement !== host) {
       el?.remove();
-      const doc = host.ownerDocument ?? activeDocument;
-      el = doc.createElement('div');
-      el.className = 'ce-zoom-indicator';
-      el.setAttribute('aria-label', '当前画布缩放倍率');
-      host.appendChild(el);
+      el = host.createDiv({
+        cls: 'ce-zoom-indicator',
+        attr: { 'aria-label': '当前画布缩放倍率' },
+      });
       state.zoomIndicatorEl = el;
       state.zoomIndicatorText = '';
     }
@@ -3678,8 +3673,7 @@ export class CanvasManager {
     const win = doc.defaultView;
     if (!preview || !win || !doc.body) return 0;
     const style = win.getComputedStyle(preview);
-    const probe = doc.createElement('span');
-    probe.className = 'ce-text-measure-probe';
+    const probe = doc.body.createSpan({ cls: 'ce-text-measure-probe' });
     probe.style.font = style.font;
     probe.style.fontFamily = style.fontFamily;
     probe.style.fontSize = style.fontSize;
@@ -3687,7 +3681,6 @@ export class CanvasManager {
     probe.style.fontStyle = style.fontStyle;
     probe.style.lineHeight = style.lineHeight;
     probe.style.letterSpacing = style.letterSpacing;
-    doc.body.appendChild(probe);
     try {
       let widest = 0;
       for (const line of normalizeLineEndings(text).split('\n')) {

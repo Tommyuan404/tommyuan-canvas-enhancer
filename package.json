@@ -1,6 +1,6 @@
 {
   "name": "tommyuan-canvas-enhancer",
-  "version": "0.22.0",
+  "version": "0.22.1",
   "private": true,
   "license": "MIT",
   "description": "Enhance Obsidian Canvas with custom fonts, deeper node backgrounds, node and edge styles, two Domain modes, frame rename, adjustable group padding, blank group names, live zoom, Esc overview, stronger snapping, marquee edge selection, text split/merge, group locks, tidy, minimap, search, and ultra-HD PNG export.",
