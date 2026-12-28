@@ -84,6 +84,24 @@ function shortTitle(text: string, fallback: string): string {
   return normalized.length > 44 ? `${normalized.slice(0, 44)}…` : normalized;
 }
 
+/**
+ * 清除当前白板上旧的搜索面板与搜索按钮分组。
+ *
+ * 搜索按钮实际位于 canvas-controls 内，而不是 contentEl 的直接子节点；按实际父级清理，
+ * 才能覆盖旧插件实例遗留的按钮分组，也便于重复调用时只保留一个搜索入口。
+ */
+export function removeCanvasSearchArtifacts(canvas: CanvasLike): void {
+  const contentEl = canvas.view?.contentEl;
+  if (!contentEl) return;
+  contentEl
+    .querySelectorAll(':scope > .ce-search-panel')
+    .forEach((el) => el.remove());
+  const controlsRoot = canvas.canvasControlsEl ?? contentEl;
+  controlsRoot
+    .querySelectorAll(':scope > .canvas-control-group.ce-search-control')
+    .forEach((el) => el.remove());
+}
+
 export class CanvasSearchPanel {
   private plugin: CanvasEnhancerPlugin;
   private canvas: CanvasLike;
@@ -143,9 +161,7 @@ export class CanvasSearchPanel {
     this.doc = contentEl.ownerDocument;
 
     // 防止旧实例残留；正常卸载时 destroy 会完成同样的清理。
-    contentEl
-      .querySelectorAll(':scope > .ce-search-panel, :scope > .canvas-control-group.ce-search-control')
-      .forEach((el) => el.remove());
+    removeCanvasSearchArtifacts(this.canvas);
 
     this.buildPanel(contentEl);
     this.buildToggleButton(contentEl);

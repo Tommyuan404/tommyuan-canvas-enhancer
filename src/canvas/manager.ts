@@ -51,7 +51,7 @@ import {
   splitText,
 } from './text-ops';
 import { CanvasMinimap } from './minimap';
-import { CanvasSearchPanel } from './search';
+import { CanvasSearchPanel, removeCanvasSearchArtifacts } from './search';
 import {
   CanvasRightSidebarControls,
   rightSidebarControlsSignature,
@@ -2329,6 +2329,12 @@ export class CanvasManager {
           this.reportError(err);
         }
         state.search = null;
+      }
+      // 即使旧实例已丢失，也不让残留的搜索按钮继续占位。
+      try {
+        removeCanvasSearchArtifacts(canvas);
+      } catch (err) {
+        this.reportError(err);
       }
       return;
     }
