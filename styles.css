@@ -640,7 +640,7 @@
   border-color: color-mix(in srgb, var(--text-normal) 45%, transparent);
 }
 
-.ce-outline-color-swatch:has(.ce-outline-color-picker:focus-visible) {
+.ce-outline-color-swatch:focus-within {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 2px;
 }
@@ -2494,7 +2494,7 @@
   cursor: not-allowed;
 }
 
-.ce-settings-shell .ce-current-canvas-edge-color-trigger:has(.ce-current-canvas-edge-color-picker:focus-visible) {
+.ce-settings-shell .ce-current-canvas-edge-color-trigger:focus-within {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 2px;
 }
