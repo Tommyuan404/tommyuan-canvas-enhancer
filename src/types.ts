@@ -100,8 +100,6 @@ export interface CanvasEnhancerSettings {
   searchEdgeLabels: boolean;
   searchGroupLabels: boolean;
   searchLinks: boolean;
-  enableEdgeHighlight: boolean;
-  edgeHighlightOpacity: number;
   enableFlipEdges: boolean;
   enableSelectConnected: boolean;
   enableTidy: boolean;
@@ -170,6 +168,32 @@ export interface CanvasEnhancerSettings {
   hdExportQuality: HdExportQuality;
   /** 从有颜色的节点拖出连线时继承节点颜色 */
   inheritEdgeColor: boolean;
+  /** 自定义默认轮廓颜色总开关（默认 false）；只影响显示，不写入画布数据 */
+  enableOutlineColorCustomization: boolean;
+  /** 是否在深色主题应用自定义默认轮廓颜色（默认 false） */
+  enableDarkOutlineColors: boolean;
+  /** 深色主题：三类元素共用的统一默认色；空字符串表示未设置 */
+  darkOutlineColorAll: string;
+  /** 深色主题：节点边框单独默认色，优先级高于统一色；空字符串表示跟随统一色或原生 */
+  darkOutlineColorNodes: string;
+  /** 深色主题：分组边框单独默认色，优先级高于统一色 */
+  darkOutlineColorGroups: string;
+  /** 深色主题：连线与箭头单独默认色，优先级高于统一色 */
+  darkOutlineColorEdges: string;
+  /** 深色主题：未设色分组左上角标签的背景色；空字符串使用原生背景，不参与统一色 */
+  darkGroupLabelBackground: string;
+  /** 是否在浅色主题应用自定义默认轮廓颜色（默认 false） */
+  enableLightOutlineColors: boolean;
+  /** 浅色主题：三类元素共用的统一默认色；默认 #000000 */
+  lightOutlineColorAll: string;
+  /** 浅色主题：节点边框单独默认色，优先级高于统一色 */
+  lightOutlineColorNodes: string;
+  /** 浅色主题：分组边框单独默认色，优先级高于统一色 */
+  lightOutlineColorGroups: string;
+  /** 浅色主题：连线与箭头单独默认色，优先级高于统一色 */
+  lightOutlineColorEdges: string;
+  /** 浅色主题：未设色分组左上角标签的背景色；空字符串使用原生背景，不参与统一色 */
+  lightGroupLabelBackground: string;
   /** 在空白处拖框时，除原生节点外也选中与框相碰的可见连线（默认 true） */
   enableMarqueeSelectEdges: boolean;
   /** 选中节点后按住 Alt 点击画布空白处，将所选节点移动到点击位置 */

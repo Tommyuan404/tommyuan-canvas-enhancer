@@ -64,10 +64,83 @@ import {
   resolveSettingsLanguage,
   SETTINGS_TEXT,
 } from './i18n/settings';
+import type { OutlineColorCopy } from './i18n/settings';
+import {
+  compactHexColorInput,
+  isIncompleteHexColorInput,
+  normalizeHexColor,
+} from './canvas/outline-colors';
+import type { OutlineTheme } from './canvas/outline-colors';
 
 const DEFAULT_ALIGN_SHORTCUTS = Object.fromEntries(
   ALIGN_ACTIONS.map((action) => [action.id, '']),
 ) as CanvasEnhancerSettings['alignShortcuts'];
+
+type OutlineThemeToggleKey = 'enableDarkOutlineColors' | 'enableLightOutlineColors';
+type OutlineColorSettingKey =
+  | 'darkOutlineColorAll'
+  | 'darkOutlineColorNodes'
+  | 'darkOutlineColorGroups'
+  | 'darkOutlineColorEdges'
+  | 'darkGroupLabelBackground'
+  | 'lightOutlineColorAll'
+  | 'lightOutlineColorNodes'
+  | 'lightOutlineColorGroups'
+  | 'lightOutlineColorEdges'
+  | 'lightGroupLabelBackground';
+type OutlineColorCategory = 'all' | 'nodes' | 'groups' | 'edges' | 'groupLabel';
+
+interface OutlineColorInputControl {
+  theme: OutlineTheme;
+  category: OutlineColorCategory;
+  key: OutlineColorSettingKey;
+  enabledKey: OutlineThemeToggleKey;
+  copy: OutlineColorCopy;
+  rowEl: HTMLElement;
+  inputEl: HTMLInputElement;
+  swatchEl: HTMLSpanElement;
+  pickerEl: HTMLInputElement;
+  statusEl: HTMLSpanElement;
+}
+
+/** 刷新单个轮廓色输入框：可用状态、占位提示与左侧预览色块都只反映已保存的有效值。 */
+function refreshOutlineColorInput(
+  settings: CanvasEnhancerSettings,
+  control: OutlineColorInputControl,
+): void {
+  const editable =
+    settings.enableOutlineColorCustomization === true && settings[control.enabledKey] === true;
+  control.inputEl.disabled = !editable;
+  control.pickerEl.disabled = !editable;
+  control.rowEl.classList.toggle('is-disabled', !editable);
+
+  const stored = normalizeHexColor(settings[control.key]);
+  const shared = normalizeHexColor(
+    control.theme === 'dark' ? settings.darkOutlineColorAll : settings.lightOutlineColorAll,
+  );
+  // 统一色只服务节点边框 / 分组边框 / 连线；标签背景是独立项，不继承统一色。
+  const effective =
+    control.category === 'all' || control.category === 'groupLabel' ? stored : stored || shared;
+  control.swatchEl.dataset.state = stored ? 'custom' : effective ? 'inherited' : 'native';
+  control.swatchEl.style.setProperty('--ce-outline-swatch-color', effective || 'transparent');
+  control.swatchEl.title = effective;
+  // 原生颜色控件必须持有合法的六位颜色；未设色时以对应主题的原生轮廓色作为打开时的起点。
+  control.pickerEl.value =
+    effective || (control.theme === 'dark' ? '#7e7e7e' : '#c0c0c0');
+  control.pickerEl.title = effective
+    ? `${control.copy.pickColor} · ${effective}`
+    : control.copy.pickColor;
+
+  if (control.category === 'all') {
+    control.inputEl.placeholder = control.copy.allPlaceholder;
+  } else if (control.category === 'groupLabel') {
+    control.inputEl.placeholder = control.copy.nativePlaceholder;
+  } else {
+    control.inputEl.placeholder = shared
+      ? control.copy.inheritPlaceholder.replace('{color}', shared)
+      : control.copy.nativePlaceholder;
+  }
+}
 
 export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   language: 'auto',
@@ -84,8 +157,6 @@ export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   searchEdgeLabels: true,
   searchGroupLabels: true,
   searchLinks: true,
-  enableEdgeHighlight: true,
-  edgeHighlightOpacity: 0.35,
   enableFlipEdges: true,
   enableSelectConnected: true,
   enableTidy: true,
@@ -122,6 +193,19 @@ export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   hdExportFileName: 'Pasted image {yyyyMMddHHmmss}',
   hdExportQuality: DEFAULT_HD_EXPORT_QUALITY,
   inheritEdgeColor: true,
+  enableOutlineColorCustomization: false,
+  enableDarkOutlineColors: false,
+  darkOutlineColorAll: '',
+  darkOutlineColorNodes: '',
+  darkOutlineColorGroups: '',
+  darkOutlineColorEdges: '',
+  darkGroupLabelBackground: '',
+  enableLightOutlineColors: false,
+  lightOutlineColorAll: '#000000',
+  lightOutlineColorNodes: '',
+  lightOutlineColorGroups: '',
+  lightOutlineColorEdges: '',
+  lightGroupLabelBackground: '',
   enableMarqueeSelectEdges: true,
   enableAltClickMove: true,
   enableEnhancedConnectionSnap: true,
@@ -183,8 +267,73 @@ function bindDomainNumberInput(options: DomainNumberInputOptions): void {
   });
 }
 
+const SETTINGS_TAB_IDS = [
+  'home',
+  'style',
+  'action',
+  'canvas',
+  'wheelZoom',
+  'domainMode',
+  'export',
+  'align',
+] as const;
+type SettingsTabId = (typeof SETTINGS_TAB_IDS)[number];
+
+interface SegmentedSwitchOptions {
+  value: boolean;
+  onLabel: string;
+  offLabel: string;
+  ariaLabel: string;
+  onChange: (value: boolean) => void | Promise<void>;
+}
+
+/** 用「关闭 / 开启」分段按钮取代原生滑动开关，状态通过 aria-pressed 表示。 */
+function addSegmentedSwitch(setting: Setting, options: SegmentedSwitchOptions): void {
+  setting.settingEl.addClass('ce-setting-switch-row');
+  const groupEl = setting.controlEl.createDiv({
+    cls: 'ce-setting-switch',
+    attr: { role: 'group', 'aria-label': options.ariaLabel },
+  });
+  const offEl = groupEl.createEl('button', {
+    cls: 'ce-setting-switch-option ce-setting-switch-option--off',
+    text: options.offLabel,
+    attr: { type: 'button', 'aria-pressed': String(!options.value) },
+  });
+  const onEl = groupEl.createEl('button', {
+    cls: 'ce-setting-switch-option ce-setting-switch-option--on',
+    text: options.onLabel,
+    attr: { type: 'button', 'aria-pressed': String(options.value) },
+  });
+  let current = options.value;
+  const reflect = (): void => {
+    offEl.setAttribute('aria-pressed', String(!current));
+    onEl.setAttribute('aria-pressed', String(current));
+  };
+  const commit = (next: boolean): void => {
+    if (next === current) return;
+    current = next;
+    reflect();
+    void Promise.resolve(options.onChange(next)).catch((err: unknown) => {
+      console.error('[tommyuan-canvas-enhancer] setting switch', err);
+    });
+  };
+  offEl.addEventListener('click', () => commit(false));
+  onEl.addEventListener('click', () => commit(true));
+  groupEl.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      const next = !current;
+      commit(next);
+      (next ? onEl : offEl).focus();
+    }
+  });
+}
+
 export class CanvasEnhancerSettingTab extends PluginSettingTab {
   plugin: CanvasEnhancerPlugin;
+  private activeSettingsTab: SettingsTabId = 'home';
+  /** 仅控制「现有白板连线批量改色」工具的展开状态，不写入插件设置。 */
+  private currentCanvasEdgeToolsExpanded = false;
 
   constructor(app: App, plugin: CanvasEnhancerPlugin) {
     super(app, plugin);
@@ -218,36 +367,570 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
     const save = async () => {
       await this.plugin.saveSettings();
     };
-    new Setting(containerEl).setName(t.title).setHeading();
 
-    /* ---------------- 语言 ---------------- */
-    new Setting(containerEl)
-      .setName(t.language.name)
-      .setDesc(t.language.desc)
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption('auto', t.language.options.auto)
-          .addOption('zh', t.language.options.zh)
-          .addOption('en', t.language.options.en)
-          .setValue(settings.language)
-          .onChange(async (value) => {
-            settings.language = normalizeSettingsLanguage(value);
-            await save();
-            this.update();
-          }),
+    const shellEl = containerEl.createDiv({ cls: 'ce-settings-shell ce-settings-fields' });
+    const tabsEl = shellEl.createDiv({
+      cls: 'ce-settings-tabs',
+      attr: { role: 'tablist', 'aria-label': t.title },
+    });
+    const panelsEl = shellEl.createDiv({ cls: 'ce-settings-panels' });
+    const tabLabels: Record<SettingsTabId, string> = {
+      home: t.homeTab,
+      style: t.styleEnhancements,
+      action: t.actionEnhancements,
+      canvas: t.canvasEnhancements,
+      wheelZoom: t.wheelZoomHeading,
+      domainMode: t.domainModeHeading,
+      export: t.highResExportHeading,
+      align: t.alignmentShortcuts.heading,
+    };
+    const tabButtons = {} as Record<SettingsTabId, HTMLButtonElement>;
+    const panelEls = {} as Record<SettingsTabId, HTMLElement>;
+
+    for (const id of SETTINGS_TAB_IDS) {
+      tabButtons[id] = tabsEl.createEl('button', {
+        cls: 'ce-settings-tab',
+        text: tabLabels[id],
+        attr: {
+          type: 'button',
+          role: 'tab',
+          id: `ce-settings-tab-${id}`,
+          'aria-controls': `ce-settings-panel-${id}`,
+        },
+      });
+      panelEls[id] = panelsEl.createEl('section', {
+        cls: 'ce-settings-panel',
+        attr: {
+          role: 'tabpanel',
+          id: `ce-settings-panel-${id}`,
+          'aria-labelledby': `ce-settings-tab-${id}`,
+        },
+      });
+    }
+
+    const activateTab = (id: SettingsTabId, moveFocus = false): void => {
+      this.activeSettingsTab = id;
+      for (const item of SETTINGS_TAB_IDS) {
+        const active = item === id;
+        const button = tabButtons[item];
+        const panel = panelEls[item];
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-selected', String(active));
+        button.tabIndex = active ? 0 : -1;
+        panel.classList.toggle('is-active', active);
+        panel.hidden = !active;
+      }
+      if (moveFocus) tabButtons[id].focus();
+    };
+
+    for (const id of SETTINGS_TAB_IDS) {
+      const button = tabButtons[id];
+      button.addEventListener('click', () => activateTab(id));
+      button.addEventListener('keydown', (event) => {
+        const index = SETTINGS_TAB_IDS.indexOf(id);
+        let target: SettingsTabId | null = null;
+        if (event.key === 'ArrowRight') {
+          target = SETTINGS_TAB_IDS[(index + 1) % SETTINGS_TAB_IDS.length];
+        } else if (event.key === 'ArrowLeft') {
+          target = SETTINGS_TAB_IDS[(index - 1 + SETTINGS_TAB_IDS.length) % SETTINGS_TAB_IDS.length];
+        } else if (event.key === 'Home') {
+          target = SETTINGS_TAB_IDS[0];
+        } else if (event.key === 'End') {
+          target = SETTINGS_TAB_IDS[SETTINGS_TAB_IDS.length - 1];
+        }
+        if (!target) return;
+        event.preventDefault();
+        activateTab(target, true);
+      });
+    }
+
+    const addGroup = (
+      parent: HTMLElement,
+      title?: string,
+      desc?: string,
+    ): { rootEl: HTMLElement; bodyEl: HTMLElement } => {
+      const rootEl = parent.createDiv({ cls: 'ce-settings-group' });
+      if (title) {
+        const headingEl = rootEl.createDiv({ cls: 'ce-settings-group-heading' });
+        headingEl.createDiv({
+          cls: 'ce-settings-group-title',
+          text: title,
+          attr: { role: 'heading', 'aria-level': '2' },
+        });
+        if (desc) headingEl.createDiv({ cls: 'ce-settings-group-desc', text: desc });
+      }
+      const bodyEl = rootEl.createDiv({ cls: 'ce-settings-group-body' });
+      return { rootEl, bodyEl };
+    };
+
+    const addSwitch = (
+      parent: HTMLElement,
+      name: string,
+      desc: string,
+      value: boolean,
+      onChange: (value: boolean) => void | Promise<void>,
+      cls?: string,
+    ): Setting => {
+      const setting = new Setting(parent).setName(name).setDesc(desc);
+      if (cls) setting.setClass(cls);
+      addSegmentedSwitch(setting, {
+        value,
+        onLabel: t.toggleOn,
+        offLabel: t.toggleOff,
+        ariaLabel: name,
+        onChange,
+      });
+      return setting;
+    };
+
+    /* ============================== 首页 ============================== */
+    const homePanel = panelEls.home;
+
+    {
+      const { bodyEl } = addGroup(homePanel);
+      new Setting(bodyEl)
+        .setName(t.language.name)
+        .setDesc(t.language.desc)
+        .addDropdown((dropdown) =>
+          dropdown
+            .addOption('auto', t.language.options.auto)
+            .addOption('zh', t.language.options.zh)
+            .addOption('en', t.language.options.en)
+            .setValue(settings.language)
+            .onChange(async (value) => {
+              settings.language = normalizeSettingsLanguage(value);
+              await save();
+              this.update();
+            }),
+        );
+    }
+
+    /* ---------------- 默认颜色自定义 ---------------- */
+    const outlineBodyEl = addGroup(homePanel, t.outlineColorsHeading).bodyEl;
+    const outlineControls: OutlineColorInputControl[] = [];
+    const refreshOutlineControls = (): void => {
+      for (const control of outlineControls) refreshOutlineColorInput(settings, control);
+    };
+    const saveOutlineColors = (): void => {
+      refreshOutlineControls();
+      void save().catch((err: unknown) => {
+        console.error('[tommyuan-canvas-enhancer] outline colors', err);
+      });
+    };
+    const applyOutlineInput = (control: OutlineColorInputControl, raw: string): void => {
+      // 输入时实时忽略空白并回写到输入框，例如 "# CD5C5C" 会自动整理为 "#CD5C5C"。
+      const trimmed = compactHexColorInput(raw);
+      if (control.inputEl.value !== trimmed) control.inputEl.value = trimmed;
+      control.rowEl.classList.remove('is-invalid');
+      control.statusEl.textContent = '';
+      control.inputEl.removeAttribute('aria-invalid');
+
+      if (trimmed === '') {
+        if (settings[control.key] !== '') {
+          settings[control.key] = '';
+          saveOutlineColors();
+        } else {
+          refreshOutlineControls();
+        }
+        return;
+      }
+      const normalized = normalizeHexColor(trimmed);
+      if (!normalized) {
+        // 正常逐字输入时，尚未写满的颜色（如 "#"、"# CD5"、"CD5C"）先不报错；
+        // 只有出现非法字符或位数过多才标红，避免用户还没输入完就看到错误提示。
+        if (isIncompleteHexColorInput(trimmed)) return;
+        control.rowEl.classList.add('is-invalid');
+        control.statusEl.textContent = control.copy.invalidFormat;
+        control.inputEl.setAttribute('aria-invalid', 'true');
+        return;
+      }
+      // 六位颜色一旦填满就立即统一为规范小写；三位简写先只补 #，避免打断继续输入六位。
+      const digits = trimmed.startsWith('#') ? trimmed.slice(1) : trimmed;
+      const nextDisplay = digits.length === 6
+        ? normalized
+        : trimmed.startsWith('#')
+          ? trimmed
+          : `#${trimmed}`;
+      if (control.inputEl.value !== nextDisplay) control.inputEl.value = nextDisplay;
+      if (settings[control.key] !== normalized) {
+        settings[control.key] = normalized;
+        saveOutlineColors();
+      } else {
+        refreshOutlineControls();
+      }
+    };
+    const finalizeOutlineInput = (control: OutlineColorInputControl): void => {
+      const raw = compactHexColorInput(control.inputEl.value);
+      control.rowEl.classList.remove('is-invalid');
+      control.statusEl.textContent = '';
+      control.inputEl.removeAttribute('aria-invalid');
+
+      const normalized = normalizeHexColor(raw);
+      if (normalized) {
+        // 失焦或回车提交后，输入框与保存值都统一为规范小写六位（三位简写也会补全）。
+        control.inputEl.value = normalized;
+        if (settings[control.key] !== normalized) {
+          settings[control.key] = normalized;
+          saveOutlineColors();
+        } else {
+          refreshOutlineControls();
+        }
+        return;
+      }
+      // 空值合法，表示清除；非空但无效时恢复为上一次保存的有效值，绝不写入无效颜色。
+      control.inputEl.value = raw === '' ? '' : normalizeHexColor(settings[control.key]);
+      refreshOutlineControls();
+    };
+    const applyPickedOutlineColor = (control: OutlineColorInputControl, raw: string): void => {
+      const normalized = normalizeHexColor(raw);
+      if (!normalized) return;
+      control.rowEl.classList.remove('is-invalid');
+      control.statusEl.textContent = '';
+      control.inputEl.removeAttribute('aria-invalid');
+      control.inputEl.value = normalized;
+      if (settings[control.key] !== normalized) {
+        settings[control.key] = normalized;
+        saveOutlineColors();
+      } else {
+        refreshOutlineControls();
+      }
+    };
+    const addOutlineColorRow = (
+      theme: OutlineTheme,
+      enabledKey: OutlineThemeToggleKey,
+      copy: OutlineColorCopy,
+      category: OutlineColorCategory,
+      name: string,
+      desc: string,
+      key: OutlineColorSettingKey,
+    ): void => {
+      const setting = new Setting(outlineBodyEl)
+        .setName(name)
+        .setDesc(desc)
+        .setClass(
+          `ce-outline-color-row ce-outline-${theme}-color-row ce-outline-${theme}-${category}-row`,
+        );
+      setting.addText((text) => {
+        const inputEl = text.inputEl;
+        inputEl.type = 'text';
+        inputEl.autocomplete = 'off';
+        inputEl.spellcheck = false;
+        // 允许先输入或粘贴带空格的颜色，实时清理后再按七位上限校验。
+        inputEl.maxLength = 32;
+        inputEl.addClass('ce-outline-color-input');
+        inputEl.setAttribute('aria-label', name);
+        text.setValue(normalizeHexColor(settings[key]));
+
+        const swatchEl = setting.controlEl.createSpan({ cls: 'ce-outline-color-swatch' });
+        const pickerEl = swatchEl.createEl('input', {
+          cls: 'ce-outline-color-picker',
+          attr: { type: 'color' },
+        });
+        pickerEl.setAttribute('aria-label', `${copy.pickColor} · ${name}`);
+        setting.controlEl.insertBefore(swatchEl, inputEl);
+        const statusEl = setting.controlEl.createSpan({ cls: 'ce-outline-color-status' });
+        const control: OutlineColorInputControl = {
+          theme,
+          category,
+          key,
+          enabledKey,
+          copy,
+          rowEl: setting.settingEl,
+          inputEl,
+          swatchEl,
+          pickerEl,
+          statusEl,
+        };
+        outlineControls.push(control);
+
+        pickerEl.addEventListener('input', () => applyPickedOutlineColor(control, pickerEl.value));
+        pickerEl.addEventListener('change', () => applyPickedOutlineColor(control, pickerEl.value));
+        text.onChange((value) => applyOutlineInput(control, value));
+        inputEl.addEventListener('blur', () => finalizeOutlineInput(control));
+        inputEl.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            inputEl.blur();
+          }
+        });
+      });
+    };
+    const addOutlineTheme = (theme: OutlineTheme, copy: OutlineColorCopy): void => {
+      const enabledKey: OutlineThemeToggleKey =
+        theme === 'dark' ? 'enableDarkOutlineColors' : 'enableLightOutlineColors';
+      addSwitch(
+        outlineBodyEl,
+        copy.name,
+        copy.desc,
+        settings[enabledKey] === true,
+        (value) => {
+          settings[enabledKey] = value;
+          saveOutlineColors();
+        },
+        `ce-outline-theme-row ce-outline-${theme}-theme-row`,
       );
 
+      const keys: Record<OutlineColorCategory, OutlineColorSettingKey> =
+        theme === 'dark'
+          ? {
+              all: 'darkOutlineColorAll',
+              nodes: 'darkOutlineColorNodes',
+              groups: 'darkOutlineColorGroups',
+              edges: 'darkOutlineColorEdges',
+              groupLabel: 'darkGroupLabelBackground',
+            }
+          : {
+              all: 'lightOutlineColorAll',
+              nodes: 'lightOutlineColorNodes',
+              groups: 'lightOutlineColorGroups',
+              edges: 'lightOutlineColorEdges',
+              groupLabel: 'lightGroupLabelBackground',
+            };
+      addOutlineColorRow(theme, enabledKey, copy, 'all', copy.all.name, copy.all.desc, keys.all);
+      addOutlineColorRow(
+        theme,
+        enabledKey,
+        copy,
+        'nodes',
+        copy.nodes.name,
+        copy.nodes.desc,
+        keys.nodes,
+      );
+      addOutlineColorRow(
+        theme,
+        enabledKey,
+        copy,
+        'groups',
+        copy.groups.name,
+        copy.groups.desc,
+        keys.groups,
+      );
+      addOutlineColorRow(
+        theme,
+        enabledKey,
+        copy,
+        'groupLabel',
+        copy.groupLabel.name,
+        copy.groupLabel.desc,
+        keys.groupLabel,
+      );
+      addOutlineColorRow(
+        theme,
+        enabledKey,
+        copy,
+        'edges',
+        copy.edges.name,
+        copy.edges.desc,
+        keys.edges,
+      );
+    };
+
+    addSwitch(
+      outlineBodyEl,
+      t.outlineColorsMaster.name,
+      t.outlineColorsMaster.desc,
+      settings.enableOutlineColorCustomization === true,
+      (value) => {
+        settings.enableOutlineColorCustomization = value;
+        saveOutlineColors();
+      },
+      'ce-outline-master-row',
+    );
+    addOutlineTheme('dark', t.outlineDarkColors);
+    addOutlineTheme('light', t.outlineLightColors);
+    refreshOutlineControls();
+
+    /* ---------------- 现有白板连线批量改色 ---------------- */
+    const edgeTools = t.currentCanvasEdgeTools;
+    // 独立分组卡片：与上方「默认颜色自定义」分开，不再共用同一个大栏。
+    const edgeToolsBodyEl = addGroup(homePanel).bodyEl;
+    addSwitch(
+      edgeToolsBodyEl,
+      edgeTools.name,
+      edgeTools.desc,
+      this.currentCanvasEdgeToolsExpanded,
+      (value) => {
+        this.currentCanvasEdgeToolsExpanded = value;
+        refreshEdgeTools();
+      },
+      'ce-current-canvas-edge-tools-toggle',
+    );
+
+    const resetEdgesSetting = new Setting(edgeToolsBodyEl)
+      .setClass('ce-current-canvas-edge-action ce-current-canvas-edge-reset')
+      .setName(edgeTools.resetName)
+      .setDesc(edgeTools.resetDesc);
+    const resetEdgesButton = resetEdgesSetting.controlEl.createEl('button', {
+      cls: 'ce-current-canvas-edge-button ce-current-canvas-edge-reset-button',
+      text: edgeTools.resetButton,
+      attr: { type: 'button' },
+    });
+
+    const customEdgesSetting = new Setting(edgeToolsBodyEl)
+      .setClass('ce-current-canvas-edge-action ce-current-canvas-edge-custom')
+      .setName(edgeTools.customName)
+      .setDesc(edgeTools.customDesc);
+    const edgeColorTriggerEl = customEdgesSetting.controlEl.createDiv({
+      cls: 'ce-current-canvas-edge-color-trigger',
+    });
+    const chooseEdgeColorButton = edgeColorTriggerEl.createEl('button', {
+      cls: 'ce-current-canvas-edge-button ce-current-canvas-edge-color-button',
+      text: edgeTools.chooseColor,
+      attr: { type: 'button', tabindex: '-1', 'aria-hidden': 'true' },
+    });
+    const edgeColorPickerEl = edgeColorTriggerEl.createEl('input', {
+      cls: 'ce-current-canvas-edge-color-picker',
+      attr: { type: 'color' },
+    });
+    edgeColorPickerEl.setAttribute('aria-label', edgeTools.chooseColor);
+    edgeColorPickerEl.value =
+      normalizeHexColor(settings.darkOutlineColorEdges) ||
+      normalizeHexColor(settings.lightOutlineColorEdges) ||
+      normalizeHexColor(settings.customColors[0]) ||
+      '#ff6b6b';
+
+    const edgeToolsStatusEl = edgeToolsBodyEl.createDiv({
+      cls: 'ce-current-canvas-edge-status',
+      attr: { role: 'status', 'aria-live': 'polite' },
+    });
+    const setEdgeToolsStatus = (text: string, state = 'info'): void => {
+      edgeToolsStatusEl.textContent = text;
+      edgeToolsStatusEl.dataset.state = state;
+      edgeToolsStatusEl.hidden = !text;
+    };
+    const getEdgeToolsBlockReason = (
+      canvas: ReturnType<CanvasEnhancerPlugin['manager']['getActiveCanvas']>,
+    ): string => {
+      if (!canvas) return edgeTools.noCanvas;
+      if (canvas.readonly) return edgeTools.readonly;
+      if (canvas.edges.size === 0) return edgeTools.noEdges;
+      return '';
+    };
+    const refreshEdgeTools = (): void => {
+      const expanded = this.currentCanvasEdgeToolsExpanded;
+      // 两个操作始终显示；大栏关闭时仅变灰禁用，和颜色子项关闭时保持一致。
+      resetEdgesSetting.settingEl.hidden = false;
+      customEdgesSetting.settingEl.hidden = false;
+      if (!expanded) {
+        resetEdgesButton.disabled = true;
+        chooseEdgeColorButton.disabled = true;
+        edgeColorPickerEl.disabled = true;
+        edgeColorTriggerEl.classList.add('is-disabled');
+        resetEdgesSetting.settingEl.addClass('is-disabled');
+        customEdgesSetting.settingEl.addClass('is-disabled');
+        setEdgeToolsStatus('');
+        return;
+      }
+      resetEdgesSetting.settingEl.removeClass('is-disabled');
+      customEdgesSetting.settingEl.removeClass('is-disabled');
+      const reason = getEdgeToolsBlockReason(this.plugin.manager.getActiveCanvas());
+      const disabled = reason !== '';
+      resetEdgesButton.disabled = disabled;
+      chooseEdgeColorButton.disabled = disabled;
+      edgeColorPickerEl.disabled = disabled;
+      edgeColorTriggerEl.classList.toggle('is-disabled', disabled);
+      setEdgeToolsStatus(reason, reason ? 'warning' : '');
+    };
+
+    resetEdgesButton.addEventListener('click', () => {
+      const canvas = this.plugin.manager.getActiveCanvas();
+      const reason = getEdgeToolsBlockReason(canvas);
+      if (!canvas || reason) {
+        setEdgeToolsStatus(reason || edgeTools.noCanvas, 'warning');
+        return;
+      }
+      const result = this.plugin.manager.recolorAllEdges(canvas, null);
+      if (result.changed > 0 && result.failed > 0) {
+        setEdgeToolsStatus(
+          edgeTools.statusPartial
+            .replace('{changed}', String(result.changed))
+            .replace('{failed}', String(result.failed)),
+          'warning',
+        );
+        return;
+      }
+      if (result.failed > 0) {
+        setEdgeToolsStatus(edgeTools.statusFailed, 'warning');
+        return;
+      }
+      if (!result.applied) {
+        setEdgeToolsStatus(result.readonly ? edgeTools.readonly : edgeTools.noCanvas, 'warning');
+        return;
+      }
+      if (result.changed > 0) {
+        setEdgeToolsStatus(edgeTools.statusReset.replace('{count}', String(result.changed)), 'success');
+      } else {
+        setEdgeToolsStatus(edgeTools.statusResetUnchanged, 'info');
+      }
+    });
+
+    edgeColorPickerEl.addEventListener('change', () => {
+      const color = normalizeHexColor(edgeColorPickerEl.value);
+      if (!color) return;
+      const canvas = this.plugin.manager.getActiveCanvas();
+      const reason = getEdgeToolsBlockReason(canvas);
+      if (!canvas || reason) {
+        setEdgeToolsStatus(reason || edgeTools.noCanvas, 'warning');
+        return;
+      }
+      const result = this.plugin.manager.recolorAllEdges(canvas, color);
+      edgeColorPickerEl.value = color;
+      if (result.changed > 0 && result.failed > 0) {
+        setEdgeToolsStatus(
+          edgeTools.statusPartial
+            .replace('{changed}', String(result.changed))
+            .replace('{failed}', String(result.failed)),
+          'warning',
+        );
+        return;
+      }
+      if (result.failed > 0) {
+        setEdgeToolsStatus(edgeTools.statusFailed, 'warning');
+        return;
+      }
+      if (!result.applied) {
+        setEdgeToolsStatus(result.readonly ? edgeTools.readonly : edgeTools.noCanvas, 'warning');
+        return;
+      }
+      if (result.changed > 0) {
+        setEdgeToolsStatus(
+          edgeTools.statusCustom.replace('{count}', String(result.changed)).replace('{color}', color),
+          'success',
+        );
+      } else {
+        setEdgeToolsStatus(edgeTools.statusCustomUnchanged.replace('{color}', color), 'info');
+      }
+    });
+
+    refreshEdgeTools();
+
+    /* ---------------- 小地图 ---------------- */
+    const minimapBodyEl = addGroup(homePanel, t.minimapHeading).bodyEl;
+    addSwitch(
+      minimapBodyEl,
+      t.minimap.name,
+      t.minimap.desc,
+      settings.enableMinimap,
+      async (value) => {
+        settings.enableMinimap = value;
+        await save();
+      },
+    );
+
     /* ---------------- 插件工具栏按钮排序 ---------------- */
-    new Setting(containerEl).setName(t.toolbarOrderHeading).setHeading();
-    containerEl.createEl('p', {
+    const toolbarBodyEl = addGroup(homePanel, t.toolbarOrderHeading).bodyEl;
+    toolbarBodyEl.createEl('p', {
       cls: 'setting-item-description ce-toolbar-order-desc',
       text: t.toolbarOrderDesc,
     });
-    const orderListEl = containerEl.createDiv({
+    const orderPanelEl = toolbarBodyEl.createDiv({
+      cls: 'ce-order-panel ce-toolbar-order-panel',
+    });
+    const orderListEl = orderPanelEl.createDiv({
       cls: 'ce-toolbar-order-list',
       attr: { role: 'list' },
     });
-    const footerEl = containerEl.createDiv({ cls: 'ce-toolbar-order-footer' });
+    const footerEl = orderPanelEl.createDiv({ cls: 'ce-toolbar-order-footer' });
     const resetButton = footerEl.createEl('button', {
       cls: 'ce-toolbar-order-reset',
       text: t.toolbarOrderReset,
@@ -259,7 +942,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       settings.toolbarOrder = normalizeToolbarOrder(next);
       renderToolbarOrder();
       void save().catch((err: unknown) => {
-      console.error('[tommyuan-canvas-enhancer] toolbar order', err);
+        console.error('[tommyuan-canvas-enhancer] toolbar order', err);
       });
     };
 
@@ -359,11 +1042,11 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
     });
     renderToolbarOrder();
 
-    /* ---------------- 样式 ---------------- */
-    new Setting(containerEl).setName(t.styleEnhancements).setHeading();
+    /* ============================== 样式增强 ============================== */
+    const styleBodyEl = addGroup(panelEls.style).bodyEl;
 
     let canvasFontSelectEl: HTMLSelectElement | null = null;
-    const canvasFontSetting = new Setting(containerEl)
+    const canvasFontSetting = new Setting(styleBodyEl)
       .setClass('ce-canvas-font-setting')
       .setName(t.canvasFont.name)
       .setDesc(t.canvasFont.desc)
@@ -399,31 +1082,28 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
     });
     if (canvasFontSelectEl) this.populateCanvasFontDropdown(canvasFontSelectEl);
 
-    new Setting(containerEl)
-      .setClass('ce-node-bg-toggle-setting')
-      .setName(t.nodeBackground.name)
-      .setDesc(t.nodeBackground.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableNodeBackground).onChange(async (value) => {
-          settings.enableNodeBackground = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      styleBodyEl,
+      t.nodeBackground.name,
+      t.nodeBackground.desc,
+      settings.enableNodeBackground,
+      async (value) => {
+        settings.enableNodeBackground = value;
+        await save();
+      },
+      'ce-node-bg-toggle-setting',
+    );
 
     let nodeBackgroundSlider: SliderComponent | null = null;
     let nodeBackgroundNumberInput: HTMLInputElement | null = null;
-    const nodeBackgroundStrengthSetting = new Setting(containerEl)
+    const nodeBackgroundStrengthSetting = new Setting(styleBodyEl)
       .setClass('ce-node-bg-strength-setting')
       .setName(t.nodeBackgroundStrength.name)
       .setDesc(t.nodeBackgroundStrength.desc)
       .addSlider((slider) => {
         nodeBackgroundSlider = slider;
         slider
-          .setLimits(
-            NODE_BACKGROUND_MIN_STRENGTH,
-            NODE_BACKGROUND_MAX_STRENGTH,
-            1,
-          )
+          .setLimits(NODE_BACKGROUND_MIN_STRENGTH, NODE_BACKGROUND_MAX_STRENGTH, 1)
           .setValue(normalizeNodeBackgroundStrength(settings.nodeBackgroundStrength))
           .onChange(async (value) => {
             settings.nodeBackgroundStrength = normalizeNodeBackgroundStrength(value);
@@ -455,47 +1135,40 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       text: '%',
     });
 
-    new Setting(containerEl)
-      .setName(t.nodeStyles.name)
-      .setDesc(t.nodeStyles.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableNodeStyles).onChange(async (value) => {
-          settings.enableNodeStyles = value;
-          await save();
-        }),
-      );
+    addSwitch(styleBodyEl, t.nodeStyles.name, t.nodeStyles.desc, settings.enableNodeStyles, async (value) => {
+      settings.enableNodeStyles = value;
+      await save();
+    });
 
-    new Setting(containerEl)
-      .setName(t.edgeStyles.name)
-      .setDesc(t.edgeStyles.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableEdgeStyles).onChange(async (value) => {
-          settings.enableEdgeStyles = value;
-          await save();
-        }),
-      );
+    addSwitch(styleBodyEl, t.edgeStyles.name, t.edgeStyles.desc, settings.enableEdgeStyles, async (value) => {
+      settings.enableEdgeStyles = value;
+      await save();
+    });
 
-    new Setting(containerEl)
-      .setName(t.inheritEdgeColor.name)
-      .setDesc(t.inheritEdgeColor.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.inheritEdgeColor).onChange(async (value) => {
-          settings.inheritEdgeColor = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      styleBodyEl,
+      t.inheritEdgeColor.name,
+      t.inheritEdgeColor.desc,
+      settings.inheritEdgeColor,
+      async (value) => {
+        settings.inheritEdgeColor = value;
+        await save();
+      },
+    );
 
-    new Setting(containerEl)
-      .setName(t.extendedColorPicker.name)
-      .setDesc(t.extendedColorPicker.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableCustomColors).onChange(async (value) => {
-          settings.enableCustomColors = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      styleBodyEl,
+      t.extendedColorPicker.name,
+      t.extendedColorPicker.desc,
+      settings.enableCustomColors,
+      async (value) => {
+        settings.enableCustomColors = value;
+        await save();
+      },
+    );
 
-    new Setting(containerEl)
+    new Setting(styleBodyEl)
+      .setClass('ce-setting-stacked')
       .setName(t.customColors.name)
       .setDesc(t.customColors.desc)
       .addTextArea((text) => {
@@ -510,65 +1183,39 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
         text.inputEl.addClass('ce-colors-textarea');
       });
 
-    new Setting(containerEl)
-      .setName(t.highlightConnectedEdges.name)
-      .setDesc(t.highlightConnectedEdges.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableEdgeHighlight).onChange(async (value) => {
-          settings.enableEdgeHighlight = value;
-          await save();
-        }),
-      );
+    /* ============================== 操作增强 ============================== */
+    const actionBodyEl = addGroup(panelEls.action).bodyEl;
 
-    new Setting(containerEl)
-      .setName(t.unrelatedEdgeDimming.name)
-      .setDesc(t.unrelatedEdgeDimming.desc)
-      .addSlider((slider) =>
-        slider
-          .setLimits(0.1, 0.8, 0.05)
-          .setValue(settings.edgeHighlightOpacity)
-          .onChange(async (value) => {
-            settings.edgeHighlightOpacity = value;
-            await save();
-          }),
-      );
+    addSwitch(actionBodyEl, t.quickGroup.name, t.quickGroup.desc, settings.enableQuickGroup, async (value) => {
+      settings.enableQuickGroup = value;
+      await save();
+    });
 
-    /* ---------------- 操作 ---------------- */
-    new Setting(containerEl).setName(t.actionEnhancements).setHeading();
+    addSwitch(
+      actionBodyEl,
+      t.customGroupPadding.name,
+      t.customGroupPadding.desc,
+      settings.enableCustomGroupPadding !== false,
+      async (value) => {
+        settings.enableCustomGroupPadding = value;
+        await save();
+      },
+    );
 
-    new Setting(containerEl)
-      .setName(t.quickGroup.name)
-      .setDesc(t.quickGroup.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableQuickGroup).onChange(async (value) => {
-          settings.enableQuickGroup = value;
-          await save();
-        }),
-      );
-
-    new Setting(containerEl)
-      .setName(t.customGroupPadding.name)
-      .setDesc(t.customGroupPadding.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableCustomGroupPadding !== false).onChange(async (value) => {
-          settings.enableCustomGroupPadding = value;
-          await save();
-        }),
-      );
-
-    new Setting(containerEl)
-      .setName(t.ignoreEdgesWhenGrouping.name)
-      .setDesc(t.ignoreEdgesWhenGrouping.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.ignoreEdgesWhenGrouping !== false).onChange(async (value) => {
-          settings.ignoreEdgesWhenGrouping = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      actionBodyEl,
+      t.ignoreEdgesWhenGrouping.name,
+      t.ignoreEdgesWhenGrouping.desc,
+      settings.ignoreEdgesWhenGrouping !== false,
+      async (value) => {
+        settings.ignoreEdgesWhenGrouping = value;
+        await save();
+      },
+    );
 
     let groupPaddingSlider: SliderComponent | null = null;
     let groupPaddingNumberInput: HTMLInputElement | null = null;
-    const groupPaddingSetting = new Setting(containerEl)
+    const groupPaddingSetting = new Setting(actionBodyEl)
       .setName(t.groupPadding.name)
       .setDesc(t.groupPadding.desc)
       .addSlider((slider) => {
@@ -606,87 +1253,65 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       text: 'px',
     });
 
-    new Setting(containerEl)
-      .setName(t.blankGroupName.name)
-      .setDesc(t.blankGroupName.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableBlankGroupName !== false).onChange(async (value) => {
-          settings.enableBlankGroupName = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      actionBodyEl,
+      t.blankGroupName.name,
+      t.blankGroupName.desc,
+      settings.enableBlankGroupName !== false,
+      async (value) => {
+        settings.enableBlankGroupName = value;
+        await save();
+      },
+    );
 
-    new Setting(containerEl)
-      .setName(t.groupFrameRename.name)
-      .setDesc(t.groupFrameRename.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableGroupFrameRename !== false).onChange(async (value) => {
-          settings.enableGroupFrameRename = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      actionBodyEl,
+      t.groupFrameRename.name,
+      t.groupFrameRename.desc,
+      settings.enableGroupFrameRename !== false,
+      async (value) => {
+        settings.enableGroupFrameRename = value;
+        await save();
+      },
+    );
 
-    new Setting(containerEl)
-      .setName(t.splitNode.name)
-      .setDesc(t.splitNode.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableSplitNode).onChange(async (value) => {
-          settings.enableSplitNode = value;
-          await save();
-        }),
-      );
+    addSwitch(actionBodyEl, t.splitNode.name, t.splitNode.desc, settings.enableSplitNode, async (value) => {
+      settings.enableSplitNode = value;
+      await save();
+    });
 
-    new Setting(containerEl)
-      .setName(t.mergeNode.name)
-      .setDesc(t.mergeNode.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableMergeNode).onChange(async (value) => {
-          settings.enableMergeNode = value;
-          await save();
-        }),
-      );
+    addSwitch(actionBodyEl, t.mergeNode.name, t.mergeNode.desc, settings.enableMergeNode, async (value) => {
+      settings.enableMergeNode = value;
+      await save();
+    });
 
-    new Setting(containerEl)
-      .setName(t.groupLock.name)
-      .setDesc(t.groupLock.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableGroupLock).onChange(async (value) => {
-          settings.enableGroupLock = value;
-          await save();
-        }),
-      );
+    addSwitch(actionBodyEl, t.groupLock.name, t.groupLock.desc, settings.enableGroupLock, async (value) => {
+      settings.enableGroupLock = value;
+      await save();
+    });
 
-    new Setting(containerEl)
-      .setName(t.flipEdges.name)
-      .setDesc(t.flipEdges.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableFlipEdges).onChange(async (value) => {
-          settings.enableFlipEdges = value;
-          await save();
-        }),
-      );
+    addSwitch(actionBodyEl, t.flipEdges.name, t.flipEdges.desc, settings.enableFlipEdges, async (value) => {
+      settings.enableFlipEdges = value;
+      await save();
+    });
 
-    new Setting(containerEl)
-      .setName(t.selectConnectedNodes.name)
-      .setDesc(t.selectConnectedNodes.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableSelectConnected).onChange(async (value) => {
-          settings.enableSelectConnected = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      actionBodyEl,
+      t.selectConnectedNodes.name,
+      t.selectConnectedNodes.desc,
+      settings.enableSelectConnected,
+      async (value) => {
+        settings.enableSelectConnected = value;
+        await save();
+      },
+    );
 
-    new Setting(containerEl)
-      .setName(t.tidyGrid.name)
-      .setDesc(t.tidyGrid.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableTidy).onChange(async (value) => {
-          settings.enableTidy = value;
-          await save();
-        }),
-      );
+    addSwitch(actionBodyEl, t.tidyGrid.name, t.tidyGrid.desc, settings.enableTidy, async (value) => {
+      settings.enableTidy = value;
+      await save();
+    });
 
-    new Setting(containerEl)
+    new Setting(actionBodyEl)
       .setName(t.gridSpacing.name)
       .setDesc(t.gridSpacing.desc)
       .addSlider((slider) =>
@@ -699,7 +1324,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
           }),
       );
 
-    new Setting(containerEl)
+    new Setting(actionBodyEl)
       .setName(t.gridColumns.name)
       .setDesc(t.gridColumns.desc)
       .addSlider((slider) =>
@@ -712,101 +1337,86 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
           }),
       );
 
-    new Setting(containerEl)
-      .setName(t.altClickMove.name)
-      .setDesc(t.altClickMove.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableAltClickMove).onChange(async (value) => {
-          settings.enableAltClickMove = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      actionBodyEl,
+      t.altClickMove.name,
+      t.altClickMove.desc,
+      settings.enableAltClickMove,
+      async (value) => {
+        settings.enableAltClickMove = value;
+        await save();
+      },
+    );
 
-    new Setting(containerEl)
-      .setName(t.connectionSnapEnhance.name)
-      .setDesc(t.connectionSnapEnhance.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableEnhancedConnectionSnap !== false).onChange(async (value) => {
-          settings.enableEnhancedConnectionSnap = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      actionBodyEl,
+      t.connectionSnapEnhance.name,
+      t.connectionSnapEnhance.desc,
+      settings.enableEnhancedConnectionSnap !== false,
+      async (value) => {
+        settings.enableEnhancedConnectionSnap = value;
+        await save();
+      },
+    );
 
-    new Setting(containerEl)
-      .setName(t.marqueeSelectEdges.name)
-      .setDesc(t.marqueeSelectEdges.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableMarqueeSelectEdges !== false).onChange(async (value) => {
-          settings.enableMarqueeSelectEdges = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      actionBodyEl,
+      t.marqueeSelectEdges.name,
+      t.marqueeSelectEdges.desc,
+      settings.enableMarqueeSelectEdges !== false,
+      async (value) => {
+        settings.enableMarqueeSelectEdges = value;
+        await save();
+      },
+    );
 
-    /* ---------------- 小地图 ---------------- */
-    new Setting(containerEl).setName(t.minimapHeading).setHeading();
-
-    new Setting(containerEl)
-      .setName(t.minimap.name)
-      .setDesc(t.minimap.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableMinimap).onChange(async (value) => {
-          settings.enableMinimap = value;
-          await save();
-        }),
-      );
-
-    /* ---------------- 白板搜索 ---------------- */
-    new Setting(containerEl).setName(t.canvasSearchHeading).setHeading();
-
-    new Setting(containerEl)
-      .setName(t.canvasSearch.name)
-      .setDesc(t.canvasSearch.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableCanvasSearch).onChange(async (value) => {
-          settings.enableCanvasSearch = value;
-          await save();
-        }),
-      );
+    /* ============================== 白板增强 ============================== */
+    const searchBodyEl = addGroup(panelEls.canvas).bodyEl;
+    addSwitch(
+      searchBodyEl,
+      t.canvasSearch.name,
+      t.canvasSearch.desc,
+      settings.enableCanvasSearch,
+      async (value) => {
+        settings.enableCanvasSearch = value;
+        await save();
+      },
+    );
 
     /* ---------------- 白板右侧控制栏 ---------------- */
-    new Setting(containerEl).setName(t.canvasControlsHeading).setHeading();
+    const rightBodyEl = addGroup(panelEls.canvas, t.canvasControlsHeading).bodyEl;
 
-    new Setting(containerEl)
-      .setName(t.sidebarAddControls.name)
-      .setDesc(t.sidebarAddControls.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableSidebarAddControls !== false).onChange(async (value) => {
-          settings.enableSidebarAddControls = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      rightBodyEl,
+      t.sidebarAddControls.name,
+      t.sidebarAddControls.desc,
+      settings.enableSidebarAddControls !== false,
+      async (value) => {
+        settings.enableSidebarAddControls = value;
+        await save();
+      },
+    );
 
-    new Setting(containerEl)
-      .setName(t.rightSidebarCustomization.name)
-      .setDesc(t.rightSidebarCustomization.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableRightSidebarCustomization !== false).onChange(async (value) => {
-          settings.enableRightSidebarCustomization = value;
-          renderRightSidebarOrder();
-          await save();
-        }),
-      );
+    addSwitch(
+      rightBodyEl,
+      t.rightSidebarCustomization.name,
+      t.rightSidebarCustomization.desc,
+      settings.enableRightSidebarCustomization !== false,
+      async (value) => {
+        settings.enableRightSidebarCustomization = value;
+        renderRightSidebarOrder();
+        await save();
+      },
+    );
 
-    new Setting(containerEl)
-      .setName(t.autoFitNoteNodes.name)
-      .setDesc(t.autoFitNoteNodes.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableAutoFitNoteNodes !== false).onChange(async (value) => {
-          settings.enableAutoFitNoteNodes = value;
-          await save();
-        }),
-      );
-
-    const rightSidebarListEl = containerEl.createDiv({
+    const rightSidebarPanelEl = rightBodyEl.createDiv({
+      cls: 'ce-order-panel ce-right-sidebar-order-panel',
+    });
+    const rightSidebarListEl = rightSidebarPanelEl.createDiv({
       cls: 'ce-toolbar-order-list ce-right-sidebar-order-list',
       attr: { role: 'list', 'aria-label': t.rightSidebarCustomization.name },
     });
-    const rightSidebarFooterEl = containerEl.createDiv({
+    const rightSidebarFooterEl = rightSidebarPanelEl.createDiv({
       cls: 'ce-toolbar-order-footer ce-right-sidebar-order-footer',
     });
     const rightSidebarResetButton = rightSidebarFooterEl.createEl('button', {
@@ -970,73 +1580,84 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
     });
     renderRightSidebarOrder();
 
-    /* ---------------- 滚轮缩放 ---------------- */
-    new Setting(containerEl).setName(t.wheelZoomHeading).setHeading();
+    addSwitch(
+      rightBodyEl,
+      t.autoFitNoteNodes.name,
+      t.autoFitNoteNodes.desc,
+      settings.enableAutoFitNoteNodes !== false,
+      async (value) => {
+        settings.enableAutoFitNoteNodes = value;
+        await save();
+      },
+    );
 
-    new Setting(containerEl)
-      .setName(t.wheelZoom.name)
-      .setDesc(t.wheelZoom.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableWheelZoom).onChange(async (value) => {
-          settings.enableWheelZoom = value;
-          await save();
-        }),
-      );
+    /* ============================== 滚轮缩放 ============================== */
+    const wheelBodyEl = addGroup(panelEls.wheelZoom).bodyEl;
 
-    new Setting(containerEl)
-      .setName(t.invertWheelZoom.name)
-      .setDesc(t.invertWheelZoom.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.wheelZoomInvert).onChange(async (value) => {
-          settings.wheelZoomInvert = value;
-          await save();
-        }),
-      );
+    addSwitch(wheelBodyEl, t.wheelZoom.name, t.wheelZoom.desc, settings.enableWheelZoom, async (value) => {
+      settings.enableWheelZoom = value;
+      await save();
+    });
 
-    new Setting(containerEl)
-      .setName(t.extendedZoomOut.name)
-      .setDesc(t.extendedZoomOut.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableExtendedZoomOut).onChange(async (value) => {
-          settings.enableExtendedZoomOut = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      wheelBodyEl,
+      t.invertWheelZoom.name,
+      t.invertWheelZoom.desc,
+      settings.wheelZoomInvert,
+      async (value) => {
+        settings.wheelZoomInvert = value;
+        await save();
+      },
+    );
 
-    new Setting(containerEl)
-      .setName(t.zoomIndicator.name)
-      .setDesc(t.zoomIndicator.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableZoomIndicator !== false).onChange(async (value) => {
-          settings.enableZoomIndicator = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      wheelBodyEl,
+      t.extendedZoomOut.name,
+      t.extendedZoomOut.desc,
+      settings.enableExtendedZoomOut,
+      async (value) => {
+        settings.enableExtendedZoomOut = value;
+        await save();
+      },
+    );
 
-    new Setting(containerEl)
-      .setName(t.escOverview.name)
-      .setDesc(t.escOverview.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableEscOverview !== false).onChange(async (value) => {
-          settings.enableEscOverview = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      wheelBodyEl,
+      t.zoomIndicator.name,
+      t.zoomIndicator.desc,
+      settings.enableZoomIndicator !== false,
+      async (value) => {
+        settings.enableZoomIndicator = value;
+        await save();
+      },
+    );
 
-    /* ---------------- 领域模式 ---------------- */
-    new Setting(containerEl).setName(t.domainModeHeading).setHeading();
+    addSwitch(
+      wheelBodyEl,
+      t.escOverview.name,
+      t.escOverview.desc,
+      settings.enableEscOverview !== false,
+      async (value) => {
+        settings.enableEscOverview = value;
+        await save();
+      },
+    );
 
-    new Setting(containerEl)
-      .setName(t.domainMode.name)
-      .setDesc(t.domainMode.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableDomainMode).onChange(async (value) => {
-          settings.enableDomainMode = value;
-          await save();
-        }),
-      );
+    /* ============================== 领域模式 ============================== */
+    const domainBodyEl = addGroup(panelEls.domainMode).bodyEl;
 
-    new Setting(containerEl)
+    addSwitch(
+      domainBodyEl,
+      t.domainMode.name,
+      t.domainMode.desc,
+      settings.enableDomainMode,
+      async (value) => {
+        settings.enableDomainMode = value;
+        await save();
+      },
+    );
+
+    new Setting(domainBodyEl)
       .setName(t.domainModeDisplay.name)
       .setDesc(t.domainModeDisplay.desc)
       .addDropdown((dropdown) =>
@@ -1050,21 +1671,26 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
           }),
       );
 
-    // 领域模式设置分组：使用普通标题小节而非彩色卡片。
     // 显示顺序固定为：两种模式共用 → 仅模式A（大标题独显）生效 → 仅模式B（共存渐显）生效。
-    const addDomainModeGroup = (copy: { name: string; desc: string }): HTMLDivElement => {
-      const group = containerEl.createDiv({ cls: 'ce-domain-mode-group' });
-      new Setting(group).setName(copy.name).setHeading();
-      group.createEl('p', { cls: 'setting-item-description ce-domain-mode-group-desc', text: copy.desc });
-      return group;
-    };
-    const commonModeGroup = addDomainModeGroup(t.domainModeCommonGroup);
-    const modeAGroup = addDomainModeGroup(t.domainModeOriginalGroup);
-    const modeBGroup = addDomainModeGroup(t.domainModeCoexistGroup);
+    const commonModeBodyEl = addGroup(
+      panelEls.domainMode,
+      t.domainModeCommonGroup.name,
+      t.domainModeCommonGroup.desc,
+    ).bodyEl;
+    const modeABodyEl = addGroup(
+      panelEls.domainMode,
+      t.domainModeOriginalGroup.name,
+      t.domainModeOriginalGroup.desc,
+    ).bodyEl;
+    const modeBBodyEl = addGroup(
+      panelEls.domainMode,
+      t.domainModeCoexistGroup.name,
+      t.domainModeCoexistGroup.desc,
+    ).bodyEl;
 
     let coexistOpacitySlider: SliderComponent | null = null;
     let coexistOpacityNumberInput: HTMLInputElement | null = null;
-    const coexistOpacitySetting = new Setting(modeBGroup)
+    const coexistOpacitySetting = new Setting(modeBBodyEl)
       .setName(t.domainModeCoexistOpacity.name)
       .setDesc(t.domainModeCoexistOpacity.desc)
       .addSlider((slider) => {
@@ -1106,39 +1732,42 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       text: '%',
     });
 
-    new Setting(modeAGroup)
-      .setName(t.domainModeAnimateFade.name)
-      .setDesc(t.domainModeAnimateFade.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.domainModeAnimateFade !== false).onChange(async (value) => {
-          settings.domainModeAnimateFade = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      modeABodyEl,
+      t.domainModeAnimateFade.name,
+      t.domainModeAnimateFade.desc,
+      settings.domainModeAnimateFade !== false,
+      async (value) => {
+        settings.domainModeAnimateFade = value;
+        await save();
+      },
+    );
 
-    new Setting(commonModeGroup)
-      .setName(t.domainModeFollowGroupColor.name)
-      .setDesc(t.domainModeFollowGroupColor.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.domainModeFollowGroupColor !== false).onChange(async (value) => {
-          settings.domainModeFollowGroupColor = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      commonModeBodyEl,
+      t.domainModeFollowGroupColor.name,
+      t.domainModeFollowGroupColor.desc,
+      settings.domainModeFollowGroupColor !== false,
+      async (value) => {
+        settings.domainModeFollowGroupColor = value;
+        await save();
+      },
+    );
 
-    new Setting(commonModeGroup)
-      .setName(t.domainModeKeepNativeLabels.name)
-      .setDesc(t.domainModeKeepNativeLabels.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.domainModeKeepNativeLabels !== false).onChange(async (value) => {
-          settings.domainModeKeepNativeLabels = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      commonModeBodyEl,
+      t.domainModeKeepNativeLabels.name,
+      t.domainModeKeepNativeLabels.desc,
+      settings.domainModeKeepNativeLabels !== false,
+      async (value) => {
+        settings.domainModeKeepNativeLabels = value;
+        await save();
+      },
+    );
 
     let thresholdSlider: SliderComponent | null = null;
     let thresholdNumberInput: HTMLInputElement | null = null;
-    const thresholdSetting = new Setting(commonModeGroup)
+    const thresholdSetting = new Setting(commonModeBodyEl)
       .setName(t.domainModeThreshold.name)
       .setDesc(t.domainModeThreshold.desc)
       .addSlider((slider) => {
@@ -1178,7 +1807,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
 
     let maxFontSlider: SliderComponent | null = null;
     let maxFontNumberInput: HTMLInputElement | null = null;
-    const maxFontSetting = new Setting(commonModeGroup)
+    const maxFontSetting = new Setting(commonModeBodyEl)
       .setName(t.domainModeMaxFontSize.name)
       .setDesc(t.domainModeMaxFontSize.desc)
       .addSlider((slider) => {
@@ -1216,10 +1845,10 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       text: 'px',
     });
 
-    /* ---------------- 高清导出 ---------------- */
-    new Setting(containerEl).setName(t.highResExportHeading).setHeading();
+    /* ============================== 高清导出 ============================== */
+    const exportBodyEl = addGroup(panelEls.export).bodyEl;
 
-    new Setting(containerEl)
+    new Setting(exportBodyEl)
       .setName(t.highResExportFolder.name)
       .setDesc(t.highResExportFolder.desc)
       .addText((text) => {
@@ -1233,7 +1862,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
         text.inputEl.addClass('ce-export-folder-input');
       });
 
-    new Setting(containerEl)
+    new Setting(exportBodyEl)
       .setName(t.highResExportFileName.name)
       .setDesc(t.highResExportFileName.desc)
       .addText((text) => {
@@ -1247,7 +1876,7 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
         text.inputEl.addClass('ce-export-name-input');
       });
 
-    new Setting(containerEl)
+    new Setting(exportBodyEl)
       .setName(t.highResExportQuality.name)
       .setDesc(t.highResExportQuality.desc)
       .addDropdown((dropdown) => {
@@ -1262,26 +1891,27 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
           });
       });
 
-    /* ---------------- 对齐快捷键 ---------------- */
-    new Setting(containerEl).setName(t.alignmentShortcuts.heading).setHeading();
+    /* ============================== 对齐快捷键 ============================== */
+    const alignBodyEl = addGroup(panelEls.align).bodyEl;
 
-    new Setting(containerEl)
-      .setName(t.alignmentShortcuts.enable.name)
-      .setDesc(t.alignmentShortcuts.enable.desc)
-      .addToggle((toggle) =>
-        toggle.setValue(settings.enableAlignShortcuts).onChange(async (value) => {
-          settings.enableAlignShortcuts = value;
-          await save();
-        }),
-      );
+    addSwitch(
+      alignBodyEl,
+      t.alignmentShortcuts.enable.name,
+      t.alignmentShortcuts.enable.desc,
+      settings.enableAlignShortcuts,
+      async (value) => {
+        settings.enableAlignShortcuts = value;
+        await save();
+      },
+    );
 
-    containerEl.createEl('p', {
+    alignBodyEl.createEl('p', {
       cls: 'setting-item-description ce-align-shortcuts-tip',
       text: t.alignmentShortcuts.tip,
     });
 
     for (const action of ALIGN_ACTIONS) {
-      new Setting(containerEl)
+      new Setting(alignBodyEl)
         .setName(t.alignmentShortcuts.actions[action.id])
         .addText((text) => {
           text
@@ -1294,6 +1924,8 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
           text.inputEl.addClass('ce-shortcut-input');
         });
     }
+
+    activateTab(this.activeSettingsTab);
   }
 
   private fontUiIsEnglish(): boolean {

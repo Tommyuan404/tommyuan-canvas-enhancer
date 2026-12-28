@@ -160,6 +160,72 @@
 }
 
 /* ---------------------------------------------------------------------
+   自定义默认轮廓颜色（深色 / 浅色主题各自独立）
+   JS 仅在总开关和对应主题开关开启、且该类最终解析出有效颜色时，
+   给 wrapper 挂上主题类与类别类，并写入对应主题的 CSS 变量。
+   CSS 再按当前文档的 .theme-dark / .theme-light 命中；关闭时类名与变量
+   全部撤下，完全恢复原生。只改未设色元素的默认轮廓颜色：已设色元素、
+   无边框节点、搜索命中的红色高亮保持原样；不改几何、透明度、虚实、
+   粗细、领域模式规则或任何画布数据。
+   --------------------------------------------------------------------- */
+/* 深色主题 · 未设色普通节点（矩形、圆形等原生容器；多边形由下方 SVG 描边接管）。 */
+.theme-dark .canvas-wrapper.ce-outline-color-custom.ce-outline-custom-dark.ce-outline-custom-dark-nodes .canvas-node:not(.canvas-node-group):not(.is-themed):not([data-ce-border="none"]):not([data-ce-shape="diamond"]):not([data-ce-shape="hexagon"]) > .canvas-node-container {
+  border-color: var(--ce-outline-dark-nodes-color);
+}
+
+.theme-dark .canvas-wrapper.ce-outline-color-custom.ce-outline-custom-dark.ce-outline-custom-dark-nodes .canvas-node:not(.canvas-node-group):not(.is-themed)[data-ce-shape="diamond"] > svg.ce-shape-outline polygon,
+.theme-dark .canvas-wrapper.ce-outline-color-custom.ce-outline-custom-dark.ce-outline-custom-dark-nodes .canvas-node:not(.canvas-node-group):not(.is-themed)[data-ce-shape="hexagon"] > svg.ce-shape-outline polygon {
+  stroke: var(--ce-outline-dark-nodes-color);
+}
+
+.theme-dark .canvas-wrapper.ce-outline-color-custom.ce-outline-custom-dark.ce-outline-custom-dark-groups .canvas-node.canvas-node-group:not(.is-themed) > .canvas-node-container {
+  border-color: var(--ce-outline-dark-groups-color);
+}
+
+.theme-dark .canvas-wrapper.ce-outline-color-custom.ce-outline-custom-dark.ce-outline-custom-dark-edges .canvas-edges > g:not(.is-themed):not(.ce-search-hit) .canvas-display-path {
+  stroke: var(--ce-outline-dark-edges-color);
+}
+
+.theme-dark .canvas-wrapper.ce-outline-color-custom.ce-outline-custom-dark.ce-outline-custom-dark-edges .canvas-edges > g:not(.is-themed):not(.ce-search-hit) .canvas-path-end {
+  fill: var(--ce-outline-dark-edges-color);
+  stroke: var(--ce-outline-dark-edges-color);
+}
+
+/* 深色主题 · 未设色分组左上角名称标签的小底块：只改背景和自动对比文字色，不碰彩色分组与中央大标题。 */
+.theme-dark .canvas-wrapper.ce-outline-color-custom.ce-outline-custom-dark.ce-outline-custom-dark-group-label .canvas-node.canvas-node-group:not(.is-themed) > .canvas-group-label:not([contenteditable="true"]) {
+  background-color: var(--ce-outline-dark-group-label-bg);
+  color: var(--ce-outline-dark-group-label-text);
+}
+
+/* 浅色主题 · 同样只覆盖未设色的普通节点、菱形 / 六边形默认轮廓、分组和连线箭头。 */
+.theme-light .canvas-wrapper.ce-outline-color-custom.ce-outline-custom-light.ce-outline-custom-light-nodes .canvas-node:not(.canvas-node-group):not(.is-themed):not([data-ce-border="none"]):not([data-ce-shape="diamond"]):not([data-ce-shape="hexagon"]) > .canvas-node-container {
+  border-color: var(--ce-outline-light-nodes-color);
+}
+
+.theme-light .canvas-wrapper.ce-outline-color-custom.ce-outline-custom-light.ce-outline-custom-light-nodes .canvas-node:not(.canvas-node-group):not(.is-themed)[data-ce-shape="diamond"] > svg.ce-shape-outline polygon,
+.theme-light .canvas-wrapper.ce-outline-color-custom.ce-outline-custom-light.ce-outline-custom-light-nodes .canvas-node:not(.canvas-node-group):not(.is-themed)[data-ce-shape="hexagon"] > svg.ce-shape-outline polygon {
+  stroke: var(--ce-outline-light-nodes-color);
+}
+
+.theme-light .canvas-wrapper.ce-outline-color-custom.ce-outline-custom-light.ce-outline-custom-light-groups .canvas-node.canvas-node-group:not(.is-themed) > .canvas-node-container {
+  border-color: var(--ce-outline-light-groups-color);
+}
+
+.theme-light .canvas-wrapper.ce-outline-color-custom.ce-outline-custom-light.ce-outline-custom-light-edges .canvas-edges > g:not(.is-themed):not(.ce-search-hit) .canvas-display-path {
+  stroke: var(--ce-outline-light-edges-color);
+}
+
+.theme-light .canvas-wrapper.ce-outline-color-custom.ce-outline-custom-light.ce-outline-custom-light-edges .canvas-edges > g:not(.is-themed):not(.ce-search-hit) .canvas-path-end {
+  fill: var(--ce-outline-light-edges-color);
+  stroke: var(--ce-outline-light-edges-color);
+}
+
+.theme-light .canvas-wrapper.ce-outline-color-custom.ce-outline-custom-light.ce-outline-custom-light-group-label .canvas-node.canvas-node-group:not(.is-themed) > .canvas-group-label:not([contenteditable="true"]) {
+  background-color: var(--ce-outline-light-group-label-bg);
+  color: var(--ce-outline-light-group-label-text);
+}
+
+/* ---------------------------------------------------------------------
    形状节点内容安全区：让内容居中并完整显示在形状内部
    （padding 按节点宽高比例计算，适配任意节点尺寸）
    --------------------------------------------------------------------- */
@@ -265,22 +331,6 @@
 
 .canvas-wrapper .canvas-edges > g[data-ce-width="extra"] .canvas-display-path {
   stroke-width: calc(4.5px * var(--zoom-multiplier, 1));
-}
-
-/* ---------------------------------------------------------------------
-   关联边高亮
-   --------------------------------------------------------------------- */
-.canvas-wrapper .canvas-edges > g {
-  transition: opacity 0.15s ease;
-}
-
-.canvas-wrapper.ce-edge-highlight .canvas-edges > g:not(.ce-edge-connected):not(.is-focused) {
-  opacity: var(--ce-edge-dim, 0.35);
-}
-
-.canvas-wrapper.ce-edge-highlight .canvas-path-label-wrapper:not(.ce-edge-connected):not(.ce-edge-selected) {
-  opacity: var(--ce-edge-dim, 0.35);
-  transition: opacity 0.15s ease;
 }
 
 /* ---------------------------------------------------------------------
@@ -498,32 +548,179 @@
 
 .ce-align-shortcuts-tip {
   margin: 4px 0 8px;
+  padding-inline: 20px;
 }
 
 /* ---------------------------------------------------------------------
-   插件工具栏按钮排序
+   默认轮廓颜色设置：总开关 → 深色 / 浅色主题开关 → 统一色 + 三个单独颜色。
+   子项用缩进和左边线表示从属关系；主题关闭时仅颜色输入变灰不可编辑，
+   已填内容与开关状态都保留；总开关关闭时也保留全部内容。
+   --------------------------------------------------------------------- */
+.setting-item.ce-outline-master-row .setting-item-name,
+.setting-item.ce-outline-theme-row .setting-item-name {
+  font-weight: 600;
+}
+
+.setting-item.ce-outline-theme-row {
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.setting-item.ce-outline-color-row {
+  position: relative;
+  padding-inline-start: 46px;
+}
+
+.setting-item.ce-outline-color-row::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 24px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--background-modifier-border);
+  pointer-events: none;
+}
+
+.setting-item.ce-outline-color-row.is-disabled .setting-item-info {
+  opacity: 0.58;
+}
+
+.ce-outline-color-row .setting-item-control {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ce-outline-color-input {
+  box-sizing: border-box;
+  width: 160px;
+  min-width: 160px;
+  padding-inline: 8px;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+  text-align: left;
+}
+
+.ce-outline-color-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ce-outline-color-swatch {
+  position: relative;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  overflow: hidden;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  background-color: var(--ce-outline-swatch-color, transparent);
+  box-shadow: inset 0 0 0 1px var(--background-primary);
+}
+
+/* 色块上覆盖一层透明的原生颜色输入控件，点击色块即可打开系统 / 浏览器颜色盘。 */
+.ce-outline-color-swatch .ce-outline-color-picker {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ce-outline-color-row:not(.is-disabled) .ce-outline-color-swatch:hover {
+  border-color: color-mix(in srgb, var(--text-normal) 45%, transparent);
+}
+
+.ce-outline-color-swatch:has(.ce-outline-color-picker:focus-visible) {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.ce-outline-color-row.is-disabled .ce-outline-color-swatch .ce-outline-color-picker:disabled {
+  cursor: not-allowed;
+}
+
+.ce-outline-color-swatch[data-state="native"] {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--background-modifier-border) 0 2px,
+    transparent 2px 4px
+  );
+}
+
+.ce-outline-color-swatch[data-state="inherited"] {
+  border-style: dashed;
+  opacity: 0.8;
+}
+
+.ce-outline-color-status {
+  flex: 0 0 auto;
+  color: var(--text-error);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.3;
+}
+
+.ce-outline-color-status:empty {
+  display: none;
+}
+
+.ce-outline-color-row.is-invalid .ce-outline-color-input {
+  border-color: var(--text-error);
+  box-shadow: 0 0 0 1px var(--text-error);
+}
+
+/* ---------------------------------------------------------------------
+   可排序按钮列表（插件工具栏、白板右侧控制栏）
+   标题和说明沿用原生设置行；列表与重置按钮收进同一块内嵌面板，
+   让整组控件明确归属于上方的开关或小节，而不是散落的独立卡片。
    --------------------------------------------------------------------- */
 .ce-toolbar-order-desc {
-  max-width: 680px;
-  margin: 4px 0 10px;
+  max-width: none;
+  margin: 0 0 12px;
+  padding-inline: 20px;
+}
+
+.ce-order-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 20px;
+  padding: 6px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  background: var(--background-secondary);
 }
 
 .ce-toolbar-order-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-width: 620px;
-  margin: 0 0 10px;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
 }
 
 .ce-toolbar-order-item {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 8px 6px 10px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m, 8px);
-  background: var(--background-secondary);
+  gap: 8px;
+  min-height: 36px;
+  padding: 5px 32px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s, 5px);
+  background: transparent;
   cursor: grab;
   user-select: none;
   transition:
@@ -532,13 +729,19 @@
     opacity 0.12s ease;
 }
 
+.ce-toolbar-order-item:hover {
+  background: var(--background-modifier-hover);
+}
+
 .ce-toolbar-order-item:active {
   cursor: grabbing;
 }
 
 .ce-toolbar-order-item.is-dragging {
   opacity: 0.45;
+  border-color: var(--background-modifier-border);
   border-style: dashed;
+  background: var(--background-secondary);
 }
 
 .ce-toolbar-order-item.is-drag-over {
@@ -564,6 +767,7 @@
   min-width: 0;
   color: var(--text-normal);
   font-size: var(--font-ui-small);
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
@@ -575,13 +779,26 @@
 }
 
 .ce-toolbar-order-controls .ce-toolbar-order-btn {
+  display: inline-flex;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
   width: 28px;
   height: 28px;
+  min-width: 28px;
   min-height: 28px;
   padding: 4px;
+  border: none;
   border-radius: var(--radius-s, 5px);
+  background: transparent;
   color: var(--text-muted);
+  box-shadow: none;
   cursor: pointer;
+}
+
+.ce-toolbar-order-controls .ce-toolbar-order-btn .svg-icon {
+  width: 16px;
+  height: 16px;
 }
 
 .ce-toolbar-order-controls .ce-toolbar-order-btn:hover:not(:disabled) {
@@ -596,20 +813,28 @@
 
 .ce-toolbar-order-footer {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  max-width: 620px;
-  margin: 0 0 18px;
+  width: 100%;
+  margin: 0;
+  padding: 8px 32px 2px;
+  border-top: 1px solid var(--background-modifier-border);
 }
 
 .ce-toolbar-order-reset {
-  height: auto;
-  padding: 5px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-s, 5px);
   background: var(--interactive-normal);
   color: var(--text-normal);
   box-shadow: none;
   font-size: var(--font-ui-smaller);
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -629,6 +854,10 @@
 
 .ce-right-sidebar-order-list.is-disabled .ce-right-sidebar-order-item {
   cursor: default;
+}
+
+.ce-right-sidebar-order-list.is-disabled .ce-right-sidebar-order-item:hover {
+  background: transparent;
 }
 
 .ce-right-sidebar-order-item.is-hidden:not(.is-dragging) {
@@ -1599,21 +1828,6 @@
   pointer-events: none;
 }
 
-/* 领域模式设置分组：只用普通文字标题与说明区分归属，不使用任何彩色卡片、色条或徽标。 */
-.ce-domain-mode-group {
-  margin: 16px 0 4px;
-}
-
-.ce-domain-mode-group > .setting-item.setting-item-heading {
-  margin: 0;
-  padding: 0 0 2px;
-  border-bottom: none;
-}
-
-.ce-domain-mode-group-desc {
-  margin: 0 0 4px;
-}
-
 /* 领域模式设置项：滑块 + 可直接填写的数值输入框 + 单位 */
 .setting-item-control.ce-domain-setting-control {
   gap: var(--size-4-2, 8px);
@@ -1703,4 +1917,613 @@
 .is-phone .ce-canvas-add-controls,
 .is-phone .ce-right-sidebar-add-run {
   display: none;
+}
+
+/* =====================================================================
+   设置页：顶部标签分组、分组卡片、「关闭 / 开启」分段开关与精简字段
+   视觉沿用 Claudian 设置页的层次：外层大圆角面板、顶部贴合的内容标签、
+   面板内略浅的分组卡片，以及低对比的中性输入框。
+   ===================================================================== */
+.ce-settings-shell {
+  --ce-settings-surface: #232323;
+  --ce-settings-card: color-mix(in srgb, var(--text-normal) 5%, var(--ce-settings-surface));
+  --ce-settings-field: var(--ce-settings-surface);
+  --ce-settings-field-border: color-mix(in srgb, var(--text-normal) 16%, transparent);
+  --ce-settings-line: color-mix(in srgb, var(--text-normal) 8%, transparent);
+  --ce-settings-wash: color-mix(in srgb, var(--text-normal) 8%, transparent);
+  width: 100%;
+  min-width: 0;
+  color: var(--text-normal);
+}
+
+.theme-light .ce-settings-shell {
+  --ce-settings-surface: #ffffff;
+}
+
+/* 顶部标签：未选中较矮且略浅，选中项与下方内容面板同色并高出 6px。 */
+.ce-settings-shell .ce-settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px;
+  padding-inline: 6px;
+}
+
+.ce-settings-shell button.ce-settings-tab,
+.ce-settings-shell button.ce-settings-tab:is(:hover, :focus, :focus-visible, :active) {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 0;
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 9px 2px;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: color-mix(in srgb, var(--text-normal) 7%, var(--ce-settings-surface));
+  box-shadow: none;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium, 500);
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: none;
+}
+
+.ce-settings-shell button.ce-settings-tab:hover {
+  color: var(--text-normal);
+}
+
+.ce-settings-shell button.ce-settings-tab:focus-visible {
+  outline: 1px solid var(--interactive-accent);
+  outline-offset: -3px;
+}
+
+.ce-settings-shell button.ce-settings-tab.is-active,
+.ce-settings-shell button.ce-settings-tab.is-active:is(:hover, :focus, :focus-visible, :active) {
+  height: 38px;
+  min-height: 38px;
+  background: var(--ce-settings-surface);
+  color: var(--text-normal);
+  font-weight: var(--font-semibold, 600);
+}
+
+/* 内容面板 */
+.ce-settings-shell .ce-settings-panels {
+  min-width: 0;
+}
+
+.ce-settings-shell .ce-settings-panel {
+  display: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 20px 24px 24px;
+  border-radius: 12px;
+  background: var(--ce-settings-surface);
+}
+
+.ce-settings-shell .ce-settings-panel.is-active {
+  display: block;
+}
+
+/* 面板内的逻辑分组：标题在卡片外，设置行收进略浅的圆角卡片。 */
+.ce-settings-shell .ce-settings-group {
+  min-width: 0;
+}
+
+.ce-settings-shell .ce-settings-group + .ce-settings-group {
+  margin-top: 24px;
+}
+
+.ce-settings-shell .ce-settings-group-heading {
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.ce-settings-shell .ce-settings-group-title {
+  color: var(--text-normal);
+  font-size: var(--font-ui-medium, 15px);
+  font-weight: var(--font-semibold, 600);
+  line-height: 1.4;
+}
+
+.ce-settings-shell .ce-settings-group-desc {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: 1.55;
+}
+
+.ce-settings-shell .ce-settings-group-body {
+  min-width: 0;
+  padding: 0 16px;
+  overflow: clip;
+  border-radius: 10px;
+  background: var(--ce-settings-card);
+}
+
+/* 设置行：去掉原生顶部分隔线，改为卡片内的细分隔线。 */
+.ce-settings-shell .ce-settings-group-body > .setting-item:not(.setting-item-heading) {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  margin: 0;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--ce-settings-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ce-settings-shell .ce-settings-group-body > .setting-item:not(.setting-item-heading):last-child {
+  border-bottom: 0;
+}
+
+.ce-settings-shell .ce-settings-group-body > .setting-item > .setting-item-info {
+  min-width: 0;
+  margin-inline-end: 16px;
+}
+
+/* 控件按自身内容宽度占位，不允许被说明文字挤压后向左溢出到文字上。 */
+.ce-settings-shell .ce-settings-group-body > .setting-item > .setting-item-control {
+  flex: 0 0 auto;
+}
+
+.ce-settings-shell .ce-settings-group-body .setting-item-name {
+  color: var(--text-normal);
+}
+
+.ce-settings-shell .ce-settings-group-body .setting-item-description {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: 1.55;
+}
+
+/* 卡片底部说明（工具栏排序、对齐快捷键）直接与卡片内边距对齐。 */
+.ce-settings-shell .ce-settings-group-body > .ce-toolbar-order-desc,
+.ce-settings-shell .ce-settings-group-body > .ce-align-shortcuts-tip {
+  max-width: none;
+  margin: 0;
+  padding: 14px 0 12px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: 1.55;
+}
+
+/* 中性输入框：深色下用与内容面板相同的底色，浅色下为白底；边框只做轻微提示。 */
+.ce-settings-shell.ce-settings-fields :is(
+    input[type="text"],
+    input[type="number"],
+    input[type="search"],
+    textarea,
+    select.dropdown
+  ):is(*, :hover, :focus, :active) {
+  box-sizing: border-box;
+  border: 1px solid var(--ce-settings-field-border);
+  border-radius: 7px;
+  outline: none;
+  background-color: var(--ce-settings-field);
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-normal, 400);
+  transition: none;
+}
+
+.ce-settings-shell.ce-settings-fields :is(input[type="text"], input[type="search"]) {
+  height: 32px;
+  padding: 0 10px;
+}
+
+.ce-settings-shell.ce-settings-fields input[type="number"] {
+  height: 32px;
+  padding: 0 6px;
+}
+
+.ce-settings-shell.ce-settings-fields textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 72px;
+  max-height: 480px;
+  padding: 8px 10px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.ce-settings-shell.ce-settings-fields select.dropdown {
+  height: 32px;
+  max-width: 100%;
+  padding-block: 0;
+  padding-inline: 10px 28px;
+  font-weight: var(--font-normal, 400);
+  text-align: start;
+  text-align-last: start;
+  cursor: pointer;
+}
+
+.ce-settings-shell.ce-settings-fields :is(
+    input[type="text"],
+    input[type="number"],
+    input[type="search"],
+    textarea,
+    select.dropdown
+  ):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text-normal) 26%, transparent);
+}
+
+.ce-settings-shell.ce-settings-fields :is(
+    input[type="text"],
+    input[type="number"],
+    input[type="search"],
+    textarea
+  ):focus,
+.ce-settings-shell.ce-settings-fields select.dropdown:focus-visible {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 1px var(--interactive-accent);
+}
+
+.ce-settings-shell.ce-settings-fields :is(input[type="text"], input[type="search"], textarea)::placeholder {
+  color: var(--text-faint);
+}
+
+.ce-settings-shell.ce-settings-fields :is(
+    input[type="text"],
+    input[type="number"],
+    input[type="search"],
+    textarea,
+    select.dropdown
+  ):disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 较高的文本域设置行：说明在上，输入框占满整行。 */
+.ce-settings-shell .ce-settings-group-body > .setting-item.ce-setting-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.ce-settings-shell .ce-settings-group-body > .setting-item.ce-setting-stacked > .setting-item-info {
+  width: 100%;
+  margin: 0;
+}
+
+.ce-settings-shell .ce-settings-group-body > .setting-item.ce-setting-stacked > .setting-item-control {
+  width: 100%;
+}
+
+/* 白板统一字体：说明占满，控件在下方左对齐排成一行。 */
+.ce-settings-shell .ce-settings-group-body > .setting-item.ce-canvas-font-setting {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding-block: 14px;
+}
+
+.ce-settings-shell.ce-settings-fields select.ce-canvas-font-select.dropdown {
+  flex: 0 0 auto;
+  width: min(180px, 26vw);
+  min-width: 0;
+  max-width: min(180px, 26vw);
+}
+
+.ce-settings-shell .ce-canvas-font-setting > .setting-item-control > button:is(
+    .ce-canvas-font-import,
+    .ce-canvas-font-open-folder
+  ),
+.ce-settings-shell .ce-canvas-font-setting > .setting-item-control > button:is(
+    .ce-canvas-font-import,
+    .ce-canvas-font-open-folder
+  ):is(:hover, :focus, :active) {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--ce-settings-field-border);
+  border-radius: 7px;
+  background: var(--ce-settings-field);
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-normal, 400);
+}
+
+.ce-settings-shell .ce-canvas-font-setting > .setting-item-control > button:is(
+    .ce-canvas-font-import,
+    .ce-canvas-font-open-folder
+  ):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text-normal) 26%, transparent);
+  background: color-mix(in srgb, var(--text-normal) 7%, var(--ce-settings-surface));
+}
+
+/* 「关闭 / 开启」分段开关：与 Claudian 相同的凹槽、圆角按钮与选中层次。 */
+.ce-settings-shell .ce-setting-switch {
+  display: grid;
+  flex: 0 0 auto;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--ce-settings-wash);
+}
+
+.ce-settings-shell button.ce-setting-switch-option,
+.ce-settings-shell button.ce-setting-switch-option:is(:hover, :focus, :focus-visible, :active) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 44px;
+  height: auto;
+  min-height: 28px;
+  margin: 0;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal, 400);
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: none;
+}
+
+.ce-settings-shell button.ce-setting-switch-option:hover:not([aria-pressed="true"]) {
+  color: var(--text-normal);
+}
+
+.ce-settings-shell button.ce-setting-switch-option[aria-pressed="true"],
+.ce-settings-shell button.ce-setting-switch-option[aria-pressed="true"]:is(
+    :hover,
+    :focus,
+    :focus-visible,
+    :active
+  ) {
+  background: var(--text-normal);
+  color: var(--ce-settings-surface);
+  font-weight: var(--font-semibold, 600);
+}
+
+.ce-settings-shell button.ce-setting-switch-option--off[aria-pressed="true"],
+.ce-settings-shell button.ce-setting-switch-option--off[aria-pressed="true"]:is(
+    :hover,
+    :focus,
+    :focus-visible,
+    :active
+  ) {
+  background: color-mix(in srgb, var(--text-normal) 24%, var(--ce-settings-surface));
+  color: var(--text-normal);
+}
+
+/* 排序面板收进卡片后改用中性表面色和轻微边框。 */
+.ce-settings-shell .ce-settings-group-body > .ce-order-panel {
+  margin: 2px 0 14px;
+  border-color: var(--ce-settings-field-border);
+  background: var(--ce-settings-field);
+}
+
+.ce-settings-shell .ce-order-panel .ce-toolbar-order-item:hover {
+  background: color-mix(in srgb, var(--text-normal) 7%, transparent);
+}
+
+.ce-settings-shell .ce-order-panel .ce-toolbar-order-item.is-dragging {
+  border-color: var(--ce-settings-field-border);
+  background: var(--ce-settings-surface);
+}
+
+.ce-settings-shell .ce-order-panel .ce-toolbar-order-footer {
+  border-top-color: var(--ce-settings-line);
+}
+
+.ce-settings-shell .ce-order-panel .ce-toolbar-order-reset,
+.ce-settings-shell .ce-order-panel .ce-toolbar-order-reset:hover:not(:disabled) {
+  border-color: var(--ce-settings-field-border);
+  background: var(--ce-settings-surface);
+  box-shadow: none;
+  color: var(--text-normal);
+  font-weight: var(--font-normal, 400);
+}
+
+.ce-settings-shell .ce-order-panel .ce-toolbar-order-reset:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text-normal) 26%, transparent);
+  background: color-mix(in srgb, var(--text-normal) 7%, var(--ce-settings-surface));
+}
+
+/* 默认颜色自定义：保留缩进竖线表达总开关 / 主题 / 子项的层级。 */
+.ce-settings-shell .ce-settings-group-body > .setting-item.ce-outline-theme-row {
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ce-settings-line);
+}
+
+.ce-settings-shell .ce-settings-group-body > .setting-item.ce-outline-color-row {
+  position: relative;
+  padding-inline-start: 46px;
+}
+
+.ce-settings-shell .ce-outline-color-row::before {
+  background: var(--ce-settings-line);
+}
+
+.ce-settings-shell .ce-outline-color-row .setting-item-control {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.ce-settings-shell .ce-outline-color-swatch {
+  border-color: var(--ce-settings-field-border);
+  box-shadow: none;
+}
+
+.ce-settings-shell .ce-outline-color-row.is-disabled .setting-item-info {
+  opacity: 0.58;
+}
+
+.ce-settings-shell.ce-settings-fields .ce-outline-color-row.is-invalid .ce-outline-color-input:is(*, :hover, :focus) {
+  border-color: var(--text-error);
+  box-shadow: 0 0 0 1px var(--text-error);
+}
+
+/* 滑块右侧的数字输入框和单位。 */
+.ce-settings-shell .ce-domain-setting-control input.ce-domain-number-input {
+  width: 62px;
+  min-width: 62px;
+  padding-inline: 6px;
+  text-align: center;
+}
+
+/* 导出路径与文件名模板输入框留足宽度，完整显示默认模板。 */
+.ce-settings-shell.ce-settings-fields input.ce-export-folder-input,
+.ce-settings-shell.ce-settings-fields input.ce-export-name-input {
+  flex: 0 0 230px;
+  width: 230px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ---------------------------------------------------------------------
+   默认颜色自定义 · 现有白板连线批量改色
+   大栏开关只展开 / 收起下方的两个实际操作；它们修改的是白板中每条连线
+   的真实颜色，而不是显示层默认色。自定义统一色使用临时原生颜色盘，
+   选完并应用后颜色盘自动关闭，界面只保留按钮和结果提示。
+   --------------------------------------------------------------------- */
+.ce-settings-shell .ce-current-canvas-edge-tools-toggle .setting-item-name {
+  font-weight: var(--font-semibold, 600);
+}
+
+.ce-settings-shell .ce-settings-group-body > .setting-item.ce-current-canvas-edge-action[hidden],
+.ce-settings-shell .ce-settings-group-body > .ce-current-canvas-edge-status[hidden] {
+  display: none;
+}
+
+.ce-settings-shell .setting-item.ce-current-canvas-edge-action.is-disabled .setting-item-info {
+  opacity: 0.58;
+}
+
+/* 两个操作作为大栏的子项：与颜色子项相同的缩进和左侧竖线，明确从属关系。 */
+.ce-settings-shell .ce-settings-group-body > .setting-item.ce-current-canvas-edge-action {
+  position: relative;
+  padding-inline-start: 46px;
+}
+
+.ce-settings-shell .ce-current-canvas-edge-action::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 24px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--ce-settings-line);
+  pointer-events: none;
+}
+
+.ce-settings-shell .ce-current-canvas-edge-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--ce-settings-field-border);
+  border-radius: 7px;
+  background: var(--ce-settings-field);
+  box-shadow: none;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-normal, 400);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: none;
+}
+
+.ce-settings-shell .ce-current-canvas-edge-button:hover:not(:disabled),
+.ce-settings-shell .ce-current-canvas-edge-color-trigger:hover .ce-current-canvas-edge-button:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text-normal) 26%, transparent);
+  background: color-mix(in srgb, var(--text-normal) 7%, var(--ce-settings-surface));
+  color: var(--text-normal);
+}
+
+.ce-settings-shell .ce-current-canvas-edge-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ce-settings-shell .ce-current-canvas-edge-color-trigger {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  border-radius: 7px;
+}
+
+.ce-settings-shell .ce-current-canvas-edge-color-trigger .ce-current-canvas-edge-color-picker {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ce-settings-shell .ce-current-canvas-edge-color-trigger.is-disabled .ce-current-canvas-edge-color-picker:disabled {
+  cursor: not-allowed;
+}
+
+.ce-settings-shell .ce-current-canvas-edge-color-trigger:has(.ce-current-canvas-edge-color-picker:focus-visible) {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.ce-settings-shell .ce-settings-group-body > .ce-current-canvas-edge-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 0 24px;
+  padding: 2px 0 12px 21px;
+  border-inline-start: 2px solid var(--ce-settings-line);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+}
+
+.ce-settings-shell .ce-settings-group-body > .ce-current-canvas-edge-status::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ce-settings-shell .ce-current-canvas-edge-status[data-state="success"] {
+  color: var(--color-green, #4caf50);
+}
+
+.ce-settings-shell .ce-current-canvas-edge-status[data-state="warning"] {
+  color: var(--text-warning, var(--text-muted));
 }

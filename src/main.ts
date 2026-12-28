@@ -22,6 +22,7 @@ import {
 } from './canvas/domain-mode';
 import { normalizeCanvasFontFamily } from './canvas/canvas-font';
 import { normalizeNodeBackgroundStrength } from './canvas/node-background';
+import { normalizeHexColor } from './canvas/outline-colors';
 import {
   CanvasFontLibrary,
   buildImportedFontAlias,
@@ -100,13 +101,48 @@ export default class CanvasEnhancerPlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const loaded = ((await this.loadData()) || {}) as Record<string, unknown>;
-    // 清理已移除的旧设置：v0.4.0 的聚焦模式，以及领域模式重做前针对卡片标题的首行回退选项。
+    // 清理已移除的旧设置：v0.4.0 的聚焦模式、领域模式重做前的标题回退选项、已移除的关联边高亮。
     let removedLegacySettings = false;
-    for (const key of ['enableFocusMode', 'focusOpacity', 'domainModePlainTextFallback']) {
+    for (const key of [
+      'enableFocusMode',
+      'focusOpacity',
+      'domainModePlainTextFallback',
+      'enableEdgeHighlight',
+      'edgeHighlightOpacity',
+    ]) {
       if (Object.prototype.hasOwnProperty.call(loaded, key)) {
         delete loaded[key];
         removedLegacySettings = true;
       }
+    }
+    // 上一版的「浅色主题默认轮廓纯黑」四个开关迁移到新的深浅双主题自定义颜色：
+    // 主开关开启时映射为浅色主题自定义 #000000；旧分项关闭的类别映射为单独留空（保持原生）。
+    const legacyOutlineKeys = [
+      'enableLightOutlineBlack',
+      'lightOutlineBlackNodes',
+      'lightOutlineBlackGroups',
+      'lightOutlineBlackEdges',
+    ];
+    const hasLegacyOutline = legacyOutlineKeys.some((key) =>
+      Object.prototype.hasOwnProperty.call(loaded, key),
+    );
+    const hasNewOutlineSettings = [
+      'enableOutlineColorCustomization',
+      'enableDarkOutlineColors',
+      'enableLightOutlineColors',
+      'lightOutlineColorAll',
+    ].some((key) => Object.prototype.hasOwnProperty.call(loaded, key));
+    const legacyOutline = hasLegacyOutline
+      ? {
+          master: loaded.enableLightOutlineBlack === true,
+          nodes: loaded.lightOutlineBlackNodes !== false,
+          groups: loaded.lightOutlineBlackGroups !== false,
+          edges: loaded.lightOutlineBlackEdges !== false,
+        }
+      : null;
+    if (hasLegacyOutline) {
+      for (const key of legacyOutlineKeys) delete loaded[key];
+      removedLegacySettings = true;
     }
     this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
     this.settings.language = normalizeSettingsLanguage(this.settings.language);
@@ -122,6 +158,41 @@ export default class CanvasEnhancerPlugin extends Plugin {
     this.settings.canvasFontFamily = expectedCanvasFontFamily;
     this.settings.canvasFontFile = savedCanvasFontFile;
     this.settings.customColors = parseColorList(this.settings.customColors);
+    this.settings.enableOutlineColorCustomization =
+      this.settings.enableOutlineColorCustomization === true;
+    this.settings.enableDarkOutlineColors = this.settings.enableDarkOutlineColors === true;
+    this.settings.enableLightOutlineColors = this.settings.enableLightOutlineColors === true;
+    this.settings.darkOutlineColorAll = normalizeHexColor(this.settings.darkOutlineColorAll);
+    this.settings.darkOutlineColorNodes = normalizeHexColor(this.settings.darkOutlineColorNodes);
+    this.settings.darkOutlineColorGroups = normalizeHexColor(this.settings.darkOutlineColorGroups);
+    this.settings.darkOutlineColorEdges = normalizeHexColor(this.settings.darkOutlineColorEdges);
+    this.settings.darkGroupLabelBackground = normalizeHexColor(
+      this.settings.darkGroupLabelBackground,
+    );
+    this.settings.lightOutlineColorAll = normalizeHexColor(this.settings.lightOutlineColorAll);
+    this.settings.lightOutlineColorNodes = normalizeHexColor(this.settings.lightOutlineColorNodes);
+    this.settings.lightOutlineColorGroups = normalizeHexColor(
+      this.settings.lightOutlineColorGroups,
+    );
+    this.settings.lightOutlineColorEdges = normalizeHexColor(this.settings.lightOutlineColorEdges);
+    this.settings.lightGroupLabelBackground = normalizeHexColor(
+      this.settings.lightGroupLabelBackground,
+    );
+    if (legacyOutline && !hasNewOutlineSettings && legacyOutline.master) {
+      this.settings.enableOutlineColorCustomization = true;
+      this.settings.enableLightOutlineColors = true;
+      if (legacyOutline.nodes && legacyOutline.groups && legacyOutline.edges) {
+        this.settings.lightOutlineColorAll = '#000000';
+        this.settings.lightOutlineColorNodes = '';
+        this.settings.lightOutlineColorGroups = '';
+        this.settings.lightOutlineColorEdges = '';
+      } else {
+        this.settings.lightOutlineColorAll = '';
+        this.settings.lightOutlineColorNodes = legacyOutline.nodes ? '#000000' : '';
+        this.settings.lightOutlineColorGroups = legacyOutline.groups ? '#000000' : '';
+        this.settings.lightOutlineColorEdges = legacyOutline.edges ? '#000000' : '';
+      }
+    }
     this.settings.enableNodeBackground = this.settings.enableNodeBackground !== false;
     this.settings.nodeBackgroundStrength = normalizeNodeBackgroundStrength(
       this.settings.nodeBackgroundStrength,

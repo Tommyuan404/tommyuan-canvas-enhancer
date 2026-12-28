@@ -4,7 +4,6 @@ import { CanvasEnhancerSettings, CanvasLike } from '../types';
 type BoolFeature =
   | 'enableNodeStyles'
   | 'enableEdgeStyles'
-  | 'enableEdgeHighlight'
   | 'enableFlipEdges'
   | 'enableSelectConnected'
   | 'enableTidy'

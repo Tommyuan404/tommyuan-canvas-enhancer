@@ -89,6 +89,12 @@ import {
   groupLabelNeedsTrimming,
   trimGroupLabelWhitespace,
 } from './group-label';
+import {
+  normalizeHexColor,
+  OUTLINE_CLASS_NAMES,
+  OUTLINE_VARIABLE_NAMES,
+  resolveOutlineColorPlan,
+} from './outline-colors';
 
 type AnyFn = (...args: unknown[]) => unknown;
 
@@ -155,8 +161,6 @@ export interface CanvasState {
   search?: CanvasSearchPanel | null;
   rightSidebarControls?: CanvasRightSidebarControls | null;
   noteAutoFit?: CanvasNoteAutoFit | null;
-  selNodeIds: Set<string>;
-  selEdgeIds: Set<string>;
   origUpdateSelection: AnyFn;
   origRequestFrame: AnyFn;
   origAddEdge?: AnyFn | null;
@@ -288,8 +292,6 @@ export class CanvasManager {
       search: null,
       rightSidebarControls: null,
       noteAutoFit: null,
-      selNodeIds: new Set(),
-      selEdgeIds: new Set(),
       origUpdateSelection: canvas.updateSelection.bind(canvas) as unknown as AnyFn,
       origRequestFrame: canvas.requestFrame.bind(canvas) as unknown as AnyFn,
       origAddEdge: null,
@@ -1512,11 +1514,11 @@ export class CanvasManager {
       state.zoomIndicatorText = '';
       this.cleanupDomainMarkup(canvas, state);
       canvas.wrapperEl.classList.remove(
-        'ce-edge-highlight',
         'ce-canvas-custom-font',
         'ce-node-bg-boost',
+        ...OUTLINE_CLASS_NAMES,
       );
-      canvas.wrapperEl.style.removeProperty('--ce-edge-dim');
+      for (const name of OUTLINE_VARIABLE_NAMES) canvas.wrapperEl.style.removeProperty(name);
       canvas.wrapperEl.style.removeProperty('--ce-canvas-font-family');
       canvas.wrapperEl.style.removeProperty('--ce-node-bg-mix');
       canvas.wrapperEl.style.removeProperty('--ce-node-bg-black-mix');
@@ -1529,13 +1531,6 @@ export class CanvasManager {
       }
       for (const edge of canvas.edges.values()) {
         clearEdgeStyleAttrs(edge);
-        for (const el of [
-          edge.lineGroupEl,
-          edge.lineEndGroupEl,
-          edge.labelElement?.wrapperEl,
-        ]) {
-          el?.classList.remove('ce-edge-connected', 'ce-edge-selected');
-        }
       }
     } catch {
       /* ignore */
@@ -2453,7 +2448,16 @@ export class CanvasManager {
 
   private applySettingsVars(canvas: CanvasLike): void {
     const s = this.plugin.settings;
-    canvas.wrapperEl.style.setProperty('--ce-edge-dim', String(s.edgeHighlightOpacity));
+    // 自定义默认轮廓色：总开关、主题开关与颜色继承只决定 wrapper 类名和主题 CSS 变量，实际作用范围由 CSS 控制。
+    const outlinePlan = resolveOutlineColorPlan(s);
+    for (const cls of OUTLINE_CLASS_NAMES) {
+      canvas.wrapperEl.classList.toggle(cls, outlinePlan.classes.includes(cls));
+    }
+    for (const name of OUTLINE_VARIABLE_NAMES) {
+      const color = outlinePlan.variables[name];
+      if (color) canvas.wrapperEl.style.setProperty(name, color);
+      else canvas.wrapperEl.style.removeProperty(name);
+    }
     // 节点底色加深：强度 0 或开关关闭时撤下类名与变量，完全沿用原生底色。
     const bgStrength = normalizeNodeBackgroundStrength(s.nodeBackgroundStrength);
     const bgBoostActive = isNodeBackgroundBoostActive(s.enableNodeBackground, bgStrength);
@@ -2512,23 +2516,12 @@ export class CanvasManager {
     this.syncGroupLockDecorations(canvas);
     this.syncZoomIndicator(canvas);
 
-    state.selNodeIds.clear();
-    state.selEdgeIds.clear();
-    for (const el of canvas.selection) {
-      if (isEdge(el)) state.selEdgeIds.add(el.id);
-      else if (isNode(el)) state.selNodeIds.add(el.id);
-    }
-
-    const settings = this.plugin.settings;
-    const highlightOn = settings.enableEdgeHighlight && state.selNodeIds.size > 0;
-    canvas.wrapperEl.classList.toggle('ce-edge-highlight', highlightOn);
-
     for (const node of canvas.nodes.values()) {
       this.applyNode(node);
     }
     this.syncDomainMode(canvas);
     for (const edge of canvas.edges.values()) {
-      this.applyEdge(edge, state);
+      this.applyEdge(edge);
     }
     state.minimap?.requestCanvasUpdate();
   }
@@ -2541,28 +2534,10 @@ export class CanvasManager {
     applyStoredReadableNoteWidth(node);
   }
 
-  applyEdge(edge: CanvasEdgeLike, state?: CanvasState | null): void {
-    const st = state ?? this.states.get(edge.canvas) ?? null;
+  applyEdge(edge: CanvasEdgeLike): void {
     const settings = this.plugin.settings;
     if (settings.enableEdgeStyles) applyEdgeStyle(edge);
     else clearEdgeStyleAttrs(edge);
-
-    const targets: Array<Element | null | undefined> = [
-      edge.lineGroupEl,
-      edge.lineEndGroupEl,
-      edge.labelElement?.wrapperEl,
-    ];
-    if (!st) return;
-    const highlightOn = settings.enableEdgeHighlight && st.selNodeIds.size > 0;
-    const connected =
-      highlightOn &&
-      (st.selNodeIds.has(edge.from.node.id) || st.selNodeIds.has(edge.to.node.id));
-    const selected = st.selEdgeIds.has(edge.id);
-    for (const el of targets) {
-      if (!el) continue;
-      el.classList.toggle('ce-edge-connected', connected);
-      el.classList.toggle('ce-edge-selected', selected);
-    }
   }
 
   /* ----------------------------- 领域模式 ----------------------------- */
@@ -3617,6 +3592,62 @@ export class CanvasManager {
     if (!valid.length) return;
     setEdgeStyle(valid, patch);
     canvas.requestSave();
+  }
+
+  /**
+   * 批量修改当前白板全部连线的实际颜色。color 为 null 时清除颜色、恢复原生默认色。
+   * 所有连线改完后只保存一次，让整批改动成为可一次撤销的原生历史步骤。
+   */
+  recolorAllEdges(
+    canvas: CanvasLike,
+    color: string | null,
+  ): {
+    total: number;
+    changed: number;
+    failed: number;
+    color: string;
+    applied: boolean;
+    readonly: boolean;
+  } {
+    this.ensureAttached(canvas);
+    const total = canvas.edges.size;
+    const nextColor = color === null ? '' : normalizeHexColor(color);
+    if (color !== null && !nextColor) {
+      return { total, changed: 0, failed: 0, color: '', applied: false, readonly: canvas.readonly };
+    }
+    if (canvas.readonly) {
+      return { total, changed: 0, failed: 0, color: nextColor, applied: false, readonly: true };
+    }
+    let changed = 0;
+    let failed = 0;
+    for (const edge of canvas.edges.values()) {
+      const current = typeof edge.color === 'string' ? edge.color : '';
+      if (current === nextColor) continue;
+      try {
+        if (typeof edge.setColor === 'function') {
+          edge.setColor(nextColor);
+        } else {
+          edge.color = nextColor;
+          edge.render();
+        }
+        changed++;
+      } catch (err) {
+        failed++;
+        this.reportError(err);
+      }
+    }
+    if (changed > 0) {
+      canvas.requestFrame();
+      canvas.requestSave();
+    }
+    return {
+      total,
+      changed,
+      failed,
+      color: nextColor,
+      applied: failed === 0 || changed > 0,
+      readonly: false,
+    };
   }
 
   clearStyles(canvas: CanvasLike): void {

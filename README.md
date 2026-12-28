@@ -4,7 +4,7 @@
 
 作者：Tommyuan
 
-当前版本：**v0.22.2**（最低 Obsidian 1.16.2）
+当前版本：**v0.23.0**（最低 Obsidian 1.16.2）
 
 **Tommyuan Canvas Enhancer** 是一个增强 Obsidian 原生白板的插件，所有处理都在本地完成。插件设置页面支持简体中文和英文：默认跟随 Obsidian 的界面语言，也可在设置页最顶部的「界面语言」中手动切换；其余操作界面目前仍为简体中文。
 
@@ -13,15 +13,17 @@
 - **白板统一自定义字体（桌面版）**：设置 → 样式增强 → 白板统一字体。文本卡片、Markdown 笔记卡片及属性区、文件／图片标签、原生分组标题、领域模式大标题、连线标签和编辑输入区统一使用选定字体；数学公式保留专用数学字体。字体文件放在插件目录的 `fonts` 文件夹，支持 `.ttf`、`.otf`、`.woff`、`.woff2`，单个最大 80MB；可点「导入字体」复制并立即应用，也可点「打开字体文件夹」直接管理文件。下拉框实时扫描文件夹，只列 Obsidian 默认字体与文件夹中实际存在的受支持字体；重载后保持选择。只改显示，不写白板文件。
 - **节点底色加深**：设置 → 样式增强 → 节点底色加深，独立开关，强度 0–100 可拖动滑块或输入数字。暗色主题下未设色节点随强度向纯黑加深，彩色节点保留各自色相并加深；亮色主题使用更实的浅底。只影响普通节点卡片底部背景，不改白板背景、分组、连线、文字或形状，关闭后恢复原生并保留数值。
 - **Esc 回到最新全局视野**：什么都没选、也没在编辑时按 `Esc`，按此刻的全部内容重新适配并居中；后来新增、移动、改过大小的节点也算。有选中项、正在编辑、搜索框或菜单打开时，先保留原生 `Esc` 行为。只改变视野，不保存或撤销白板内容。设置 → 滚轮缩放 → 按 Esc 回到全局视野。
-- **添加按钮移至白板右侧栏**：把底部中间的「添加卡片、添加笔记、添加媒体文件」整体移到白板右侧竖排控制栏底部，合成一个原生样式的大项，图标仍为 16×16px，点击与拖拽行为保持原生。可在设置 → 白板右侧控制栏关闭。
+- **添加按钮移至白板右侧栏**：把底部中间的「添加卡片、添加笔记、添加媒体文件」整体移到白板右侧竖排控制栏底部，合成一个原生样式的大项，图标仍为 16×16px，点击与拖拽行为保持原生。可在设置 → 白板增强 → 白板右侧控制栏关闭。
 - **白板右侧控制栏自定义**：排序与单独隐藏全部 12 个控件（白板设定、添加卡片、添加笔记、添加媒体文件、撤销、重做、在面板中搜索、放大、重置缩放、总览全局、缩小、帮助）。拖动手柄或上下箭头排序；眼睛按钮逐项隐藏／恢复，隐藏项仍留在列表；支持恢复默认布局。关闭总开关恢复原生全部按钮和原顺序。
 - **拖入笔记自动展示全貌**：桌面版从白板右侧添加或拖入 Markdown 笔记时，新建的默认大小卡片自动展开为整篇可见，不再限制在 400×400。宽度以 Obsidian「设置 → 编辑器 → 显示的限制行宽」为准，内部正文栏固定为同一行宽，换行位置与真正打开原笔记时一致，高度按完整排版测量。只调整之后新建的默认大小 Markdown 笔记，不改已有节点、原笔记、图片、PDF 或 Canvas；可关闭。
 - **分组创建与命名细化**：创建分组时可忽略误选的连线，只按节点计算范围；新建分组名称默认留空；名称提交及加载旧白板时自动清理首尾空白，保留名称中间空格；`Ctrl/Cmd+G` 与原生右键创建分组共用可调留白。全部可用原生撤销／重做。
-- **节点与连线样式**：节点可设圆形、菱形、六边形，边框可设虚线、点线、无边框及粗细；连线可设虚线、波浪线、流动虚线和粗细；新拖出的连线可继承起点节点的颜色；可扩充原生颜色选择器。
+- **节点与连线样式**：节点可设圆形、菱形、六边形，边框可设虚线、点线、无边框及粗细；连线可设虚线、波浪线、流动虚线和粗细；新拖出的连线可继承起点节点的颜色；可扩充原生颜色选择器；还可分别自定义深色、浅色主题下未设色节点边框、分组边框、连线与箭头以及分组左上角标签背景的默认颜色（默认关闭，见下方「默认颜色自定义」）。
+- **默认颜色自定义（深色／浅色主题各自自定义）**：设置 → 首页 → 默认颜色自定义。最上方是总开关「节点边框、分组边框、连线与箭头：修改默认色」，默认关闭；下面分「深色主题」「浅色主题」两个独立开关，也默认关闭。每个主题打开后依次显示「统一默认色」「节点边框」「分组边框」「分组左上角标签背景」「连线与箭头」；其中节点边框、分组边框、连线与箭头三类可跟随统一色或单独覆盖，「分组左上角标签背景」是独立一项：它只改未设色分组左上角显示名称的小底块背景，不参与统一默认色，留空保持原生；填写后自动按背景亮度在黑字或白字中选择对比度更高的一种。已设色分组保持自己的标签颜色，领域模式中央大标题不受影响。优先级固定为 **单独颜色 > 统一颜色 > 原生默认色**：单独框留空时跟随统一色，统一色也留空时使用原生默认色；单独框填写后，该类优先使用自己的颜色。颜色填空只接受不透明十六进制颜色 `#RGB` 或 `#RRGGBB`，填写完成后的输入框显示与保存值统一规范为小写六位；输入时会自动忽略空格等空白并即时清理，缺少 `#` 时会在颜色填写完整后立即补上，例如 `# CD5C5C` 和 `CD5C5C` 最终都会整理为 `#cd5c5c` 并正常生效；逐字输入尚未写满时不会提前显示错误，只有非法字符或位数过多才标红；非空但无效时不会生效，输入框会标红，离开输入框后恢复上一次有效值；留空或清空表示不使用该级颜色。输入框左侧的小色块可点击打开系统原生颜色盘，选定后自动写回输入框并立即生效；色块仍以实线、虚线、斜纹区分单独颜色、跟随统一色和原生默认色。浅色主题的统一默认色预填纯黑 `#000000`，因此打开总开关和「浅色主题」即可得到纯黑默认轮廓；深色主题颜色默认全空，需要自行填写，建议选比画布背景更亮的颜色，过暗仍可能看不清。颜色只作用于未手动设色的普通节点（含圆形、菱形、六边形默认轮廓）、未设色分组和未设色连线箭头；已设色元素、无边框节点、虚线／点线／波浪线／流动线、边框与线条粗细、搜索红色高亮、选中时的原生加粗、透明度及领域模式显示／隐藏规则均保持原样。只改显示，不写白板数据；关闭总开关或对应主题开关立即恢复原生，已填颜色保留。旧的「浅色主题默认轮廓纯黑」设置会自动迁移为总开关开启、浅色主题开启、浅色统一色 `#000000`。
+- **现有白板连线批量改色**：设置 → 首页 → 现有白板连线批量改色（位于「默认颜色自定义」下方的独立分组卡片，不再与默认颜色共用同一个大栏）。该大栏开关下方始终以缩进子项显示两个操作（带左侧归属竖线）：把当前白板全部连线的实际颜色重置为 Obsidian 原生默认色，或统一改为所选自定义色；大栏关闭时两个子项保持可见但变灰禁用，开启后可操作。自定义色通过「选择颜色」打开系统颜色盘，选定后立即改色并自动关闭颜色盘，界面只保留按钮与结果提示。只处理当前白板，不写入插件的默认色配置；会写入该白板，整批改动可用一次原生撤销恢复；只读白板不执行。
 - **布局与连接**：所选节点可网格整理；可翻转连线方向、选择相连节点并逐层扩展；`Alt` + 点击空白处可移动所选节点；`Ctrl+G` / `Cmd+G` 可快速把所选节点创建为原生分组。新建分组边距默认四周各 40px，可在「操作增强 → 自定义新建分组留白」中开关，并用滑块或右侧输入框把数值自定义为 0–200px 的整数；开启时键盘快速分组与手动右键「创建分组」使用完全相同的数值，关闭后快速分组回到默认 40px、手动创建回到原生留白。连线时可将目标节点吸附范围增强为原来的 3 倍，缩得很小时仍保证约 12 屏幕像素的有效吸附半径（默认开启，可在「操作增强 → 连线时增强节点吸附范围」关闭）。
 - **新建分组名称留空**：开启后（默认开启），用 `Ctrl+G` / `Cmd+G` 快速分组，或用 Obsidian 原生「创建分组」（右键菜单等）新建分组时，分组名称不再先填入并全选「未命名组」，而是一开始就完全空白，同时仍会立即进入命名状态，可以直接输入；若不想命名，直接点击别处或按回车，分组会保持真正的无名称，不留下任何文字。关闭后恢复原生行为，先显示默认的「未命名组」。只影响新建分组的那一刻，不改动已有分组；留空的新分组不会把「未命名组」写入白板数据，一次撤销即可完整撤回这次新建。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强 → 新建分组名称留空** 中关闭。
 - **双击分组边框重命名**：默认开启。不必先选中分组再寻找并点击分组名称文字：直接双击分组的边框轮廓（边框线附近，向内约 10px、向外约 6px 都算命中），就会自动选中并聚焦该分组，打开原生命名输入框并全选原有名称，直接输入新名称即可替换，按回车或点击别处保存。无论分组当前是否已选中、原本有没有名称都适用；双击分组内部的卡片、连线、分组名称文字、工具栏按钮或其他控件仍按各自原生方式处理，只读白板不生效。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强 → 双击分组边框重命名** 中开关；不会移动或缩放分组，也不改动其它白板数据。
-- **高亮与导航**：选中节点时高亮关联连线；右下角可折叠小地图；可用滚轮以鼠标位置为中心缩放，并可突破原生的最远缩小限制查看整张白板。
+- **小地图与导航**：右下角可折叠小地图；可用滚轮以鼠标位置为中心缩放，并可突破原生的最远缩小限制查看整张白板。
 - **左下角缩放倍率**：每个白板视图左下角实时显示当前缩放百分比，滚轮、按钮、快捷键、缩放动画与「缩放至适合」都会同步更新；只是只读浮层，不拦截鼠标、不参与缩放。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 滚轮缩放 → 左下角显示缩放倍率** 中关闭（默认开启）。
 - **领域模式（缩远看分组结构，放大看内容）**：开启后（默认开启），缩小画布到设定阈值以内时，按 Obsidian 原生「创建分组」的标题阅读结构：所有有标题的分组——无论最外层还是任意嵌套内层——都在同一时刻以大字居中显示在各自范围的中央，同时暂时隐藏最外层分组内的卡片内容，以及两端节点都被隐藏且归属于同一个分组的内部连线与其标签，不再出现只连着同一分组内隐藏卡片的悬空线或内部注释。只要连线至少有一端仍连接着未分组、可见的节点——例如从外部总主题进入某个分组领域，或两个尚未收进分组的节点之间的连接——或者两端虽然都被隐藏却分属不同分组（例如跨越两个分组的连线），无论它是什么颜色、是否设色、有没有标签，线身、箭头和已有标签都会保留，方便看清不同主题、分组与支线之间的宏观关系；去留与颜色、标签无关，只看两端节点的分组归属与可见性。嵌套时，只要某个共同的外层分组同时包含两端节点，这条连线仍算该分组内部的连线；只有不存在任何同时包含两端的共同分组时，才算跨分组连线并保留。未命名分组不产生标题，普通文件／文本节点自身也不会成为领域标题。一个阈值统一控制全部层级：只要缩放不超过它，外层和内层大标题同时出现；放大超过它，全部一起收起并立即完全恢复原生画布，先前隐藏的内部连线与标签也随之恢复，没有单独的内层阈值或分段切换。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 领域模式** 中调节开关、“缩到多小开始显示大标题”（%）、是否同时显示原生左上角分组标题与“居中大标题最大有多大（像素）”。「同时显示原生分组左上角标题」默认开启：原生彩色小标签（包括外层与各层嵌套子分组）与居中大标题并存，方便辨认颜色和完整层级，代价是每个显示大标题的分组都会同时出现左上角小标签与中央大标题两个同名标题；关闭后只保留居中标题，左上角原生标签隐藏。所有居中大标题始终单行显示，不换行；标题太长或分组范围太小会自动缩小字号来放进分组内。设色分组的大标题会沿用对应分组自己的颜色——预设色与自定义色都取当前主题实际解析出的原生分组颜色；未设色分组保持主题默认文字色。进入或退出领域模式采用同一时长的交叉淡化：进入时居中大标题透明度从 0% 渐增到 100%，分组内的卡片内容、内部连线与注释从 100% 渐减到 0%，两边刚好交叉；退出时两者反向变化，快速来回缩放也会从当前透明度接续。领域模式设置里有两个独立开关：「模式A 大标题独显：交叉淡化动画（标题淡入、分组内容淡出）」和「大标题颜色跟随分组颜色」，默认均关闭，需要手动打开；打开动画后进入／退出才播放交叉淡化，关闭时即时切换；打开颜色跟随后设色大标题才使用分组原生颜色，关闭时所有大标题统一使用主题默认正文文字色。只改变显示，不改动任何分组、卡片或连线数据。
 - **领域模式 · 模式B 共存渐显（可随时切换模式A／模式B）**：领域模式设置里新增「领域模式显示方式」，两套实现都保留在插件中。选「模式A 大标题独显」时完全沿用之前的逻辑；选「模式B 共存渐显」时，缩到设定阈值及更远，居中大标题以 **100%** 显示，同时分组内的卡片、内部连线及标签仍以可调的起始透明度（默认 **50%**，范围 10%–100%）可见。从阈值逐渐放大到 100% 的过程中，大标题连续从 **100% 淡到 0%**，分组内容同时从起始透明度连续升到 **100%**，到 100% 缩放时完全恢复原生画布；往回缩小则平滑反向。内容起始透明度可在「模式B 共存渐显：内容起始透明度」中用滑块或右侧数字输入框调整，自动保存并即时生效。跨分组连线、分组外连线及外部卡片保持正常显示；原生左上角小标签继续由原有独立开关控制。模式B 完全跟随缩放实时插值，不使用模式A 的定时交叉淡化；只改显示，不改白板数据。设置页按作用范围以普通文字标题分组、不使用彩色卡片或徽标，顺序固定为：领域模式总开关 → 领域模式显示方式 → 两种模式共用（大标题颜色跟随、保留原生小标签、缩放阈值和最大字号）→ 仅模式A（大标题独显）生效（只含交叉淡化动画）→ 仅模式B（共存渐显）生效（只含内容起始透明度滑块与输入框）。两套专属设置始终可见、可预先调整，切换显示方式不会丢失或重置。
@@ -42,6 +44,16 @@
 ## 更新日志
 
 这里按本地发布日期记录每个日期新增的功能。
+
+### 2026-12-28 · v0.23.0
+
+- **全新设置页**：改为与 Claudian 一致的顶部标签分组、圆角卡片和中性输入控件；八个标签依次为「首页、样式增强、操作增强、白板增强、滚轮缩放、领域模式、高清导出、对齐快捷键」。所有布尔开关统一为分段式「关闭｜开启」，全部功能说明与提示精简并同步中英文。
+- **默认颜色自定义**：替换原先仅浅色纯黑的四个开关。深色、浅色主题各自独立开关，每个主题支持统一默认色及节点边框、分组边框、分组左上角标签背景、连线与箭头单独默认色；优先级为单独颜色 > 统一颜色 > 原生默认色。只作用于未设色元素，只改显示、不改白板数据。
+- **颜色选择更顺手**：每个颜色框左侧色块可点击打开系统原生颜色盘，选色后自动写回并立即生效；手动输入支持空格自动清理、缺少 `#` 自动补全、六位完成后立即规范为小写 `#rrggbb`，未输完时不会提前报错。
+- **分组左上角标签背景**：可为未设色分组的名称小底块单独设色，留空保持原生；填写后按背景亮度自动选择黑字或白字，已设色分组和领域模式大标题不受影响；重命名输入状态保留原生编辑外观。
+- **现有白板连线批量改色**：首页新增独立分组卡片，大栏开关下以缩进子项提供「重置所有连线为默认色」和「统一改为自定义颜色」；关闭时子项可见但变灰禁用。自定义色选完即应用并关闭颜色盘，只改当前白板真实连线颜色，整批改动可一次撤销恢复。
+- **移除关联边高亮**：删除该功能及旧设置，选中节点后不再压暗无关的默认连线；启动时自动清理旧键，保留其余配置。
+- **兼容与验证**：保持节点/连线样式、字体、底色、领域模式、小地图、搜索、高清导出等原有能力；类型检查、lint、34 项自动测试与 Obsidian 1.16.2 实机交互验证通过。
 
 ### 2026-12-27 · v0.22.2
 
@@ -173,6 +185,8 @@ The plugin works locally inside Obsidian. Its settings page supports English and
 - Style edges with dashed, wavy, or animated flowing lines and adjust their thickness.
 - Inherit a colored node's color when dragging a new edge from it.
 - Add your own palette to Obsidian's native color picker.
+- Customize the default colors of uncolored node borders, group borders, and edges with arrowheads separately for dark and light themes. A master switch and separate dark/light switches are all off by default. Each theme offers an optional shared default color plus individual colors for nodes, groups, and edges; precedence is **individual color > shared color > native default**. Each theme also has an independent **top-left group label background** color: it only changes the small background behind the name of uncolored groups, does not follow the shared color, stays native when blank, and automatically chooses higher-contrast pure black or pure white label text. Colored groups keep their own label colors, and Domain-mode centered titles are unaffected. Only opaque `#RGB` or `#RRGGBB` hex values are accepted. Once entry is complete, both the field and the saved value are normalized to lowercase six-digit hex. Whitespace is ignored and removed as you type, and a missing `#` is added as soon as the color is complete, so `# CD5C5C` and `CD5C5C` both end up as `#cd5c5c` and apply normally. Unfinished prefixes do not show an error while you type; only invalid characters or too many digits are marked. Invalid text never takes effect, and leaving a field blank clears that override. Click the small swatch beside a text field to open the native color picker; the chosen color is written back to the field and applied immediately. Swatches still use solid, dashed, and hatched styles for custom, inherited, and native colors. The light theme prefills shared `#000000`; dark-theme colors start blank and should be chosen brighter than the canvas background. Colored elements, borderless nodes, border and line styles, thickness, search-hit highlighting, native selection thickening, opacity, and Domain-mode show/hide rules remain unchanged. This is display-only and never writes canvas data; turning a switch off restores native colors while keeping the entered values.
+- **Bulk-recolor edges in the current canvas**: under Settings → Home, **Bulk-recolor edges in the current canvas** is its own group card below Default color customization rather than sharing that card. Two actions are always shown as indented child rows beneath its switch, with a left guide line showing their parent. While that switch is off, both child rows stay visible but are dimmed and disabled; turn it on to use them. They reset every edge in the current canvas to Obsidian’s native default color, or set every edge to one custom color. **Choose color** opens the system color picker; after you confirm a color, all edges change immediately and the picker closes, leaving only the button and a result message. This changes actual edge colors in the current canvas (not the plugin’s default-color settings), is written to the canvas file, and the whole batch can be undone as one native undo step. Read-only canvases are not modified.
 
 ### Layout and connections
 
@@ -201,9 +215,8 @@ The plugin works locally inside Obsidian. Its settings page supports English and
 - Nodes are read from top to bottom. The merged card stays at the top card's position, uses the widest selected card's width (at least the default width), and keeps the top card's color and style.
 - Both features can be disabled independently under **Settings → Community plugins → Tommyuan Canvas Enhancer → Action enhancements**. They can also be opened from the command palette, and the operations can be undone and redone with Obsidian's native history.
 
-### Highlighting and navigation
+### Minimap and navigation
 
-- Highlight edges connected to the selected node and dim unrelated edges. The dimming strength is adjustable.
 - Show a collapsible minimap of the whole canvas in the bottom-right corner. Click or drag it to move around the canvas.
 - Scroll the mouse wheel to zoom around the pointer instead of panning vertically. This is optional and its direction can be reversed.
 - Zoom out beyond Obsidian Canvas's native minimum when you need a full overview of a large board.
@@ -290,7 +303,6 @@ Open any Canvas board. The plugin adds controls to the native selection menu for
 |---|---|
 | Style a node or edge | Select it, then use the enhanced controls in the floating selection menu or native context menu. |
 | Tidy selected nodes | Select two or more nodes and run the tidy action. |
-| Highlight connected edges | Select a node. |
 | Toggle the minimap | Use the map button at the bottom-right of the canvas, or change its visibility in settings. |
 | Search the canvas | Press `Ctrl+F` / `Cmd+F`, or select the search icon near the minimap. |
 | Quickly group selected nodes | Press `Ctrl+G` / `Cmd+G`. |
