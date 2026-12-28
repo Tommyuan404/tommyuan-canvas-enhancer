@@ -37,10 +37,10 @@ import {
 } from './node-background';
 import { AlignActionId } from '../types';
 import {
-  collectProtectedNodeIds,
   deriveGroupLockPadding,
   lockedGroupBoundsForMembers,
   readGroupLock,
+  resolveGroupLockBatchState,
   resolveGroupDragMembers,
   writeGroupLock,
 } from './group-lock';
@@ -3420,13 +3420,22 @@ export class CanvasManager {
     window.setTimeout(refresh, 0);
   }
 
-  /** 当前选择恰好是一个分组时返回它，用于显示工具栏锁按钮与切换锁定。 */
-  getGroupLockTarget(canvas: CanvasLike): CanvasNodeLike | null {
-    const nodes = this.selectedNodes(canvas);
-    if (nodes.length !== 1) return null;
-    const node = nodes[0];
-    if (canvas.nodes.get(node.id) !== node || !isGroupNode(node)) return null;
-    return node;
+  /** 当前选择中的全部分组（忽略同时选中的普通节点与连线），按选择顺序去重返回。 */
+  getGroupLockTargets(canvas: CanvasLike): CanvasNodeLike[] {
+    const targets: CanvasNodeLike[] = [];
+    const seen = new Set<string>();
+    for (const el of canvas.selection) {
+      if (!isNode(el) || seen.has(el.id)) continue;
+      if (canvas.nodes.get(el.id) !== el || !isGroupNode(el)) continue;
+      seen.add(el.id);
+      targets.push(el);
+    }
+    return targets;
+  }
+
+  /** 工具栏、右键菜单与命令共用的批量按钮状态；没有选中分组时返回 null。 */
+  getGroupLockAction(canvas: CanvasLike): ReturnType<typeof resolveGroupLockBatchState> {
+    return resolveGroupLockBatchState(this.getGroupLockTargets(canvas));
   }
 
   isGroupLocked(group: CanvasNodeLike): boolean {
@@ -3434,8 +3443,10 @@ export class CanvasManager {
   }
 
   /**
-   * 锁定：把当前几何包含的未受保护节点记录为该分组的固定成员。
-   * 解锁：移除记录，立即恢复原生的“按位置包含”行为。
+   * 批量锁定/解锁当前选择中的全部分组：
+   * - 只要还有未锁分组：分别为每个未锁分组记录其几何范围内的节点与留白，已锁分组不变；
+   * - 全部目标已锁：移除全部目标的锁记录。
+   * 选中的分组无论嵌套或重叠都全部参与；每个新锁独立记录自己的成员范围。
    * 锁定后成员可自由移动或缩放，边框会实时贴合全部成员；拖动分组时成员仍固定随行。
    */
   toggleGroupLock(canvas: CanvasLike): boolean {
@@ -3445,58 +3456,73 @@ export class CanvasManager {
       new Notice('白板处于只读模式，无法修改分组锁定');
       return false;
     }
-    const group = this.getGroupLockTarget(canvas);
-    if (!group) {
-      new Notice('请先选中一个要锁定或解锁的分组');
+    const action = this.getGroupLockAction(canvas);
+    if (!action) {
+      new Notice('请先选中要锁定或解锁的分组');
       return false;
     }
 
-    const existing = readGroupLock(group);
-    if (existing) {
-      writeGroupLock(group, null);
-      this.groupLockPaddings.delete(group);
+    if (action.mode === 'unlock') {
+      for (const group of action.targets) {
+        writeGroupLock(group, null);
+        this.groupLockPaddings.delete(group);
+      }
       this.syncGroupLockDecorations(canvas);
       canvas.requestFrame();
       canvas.requestSave();
-      new Notice('已解锁分组，可继续向内添加节点');
+      new Notice(
+        action.targets.length === 1
+          ? '已解锁分组，可继续向内添加节点'
+          : `已解锁 ${action.targets.length} 个分组，可继续向内添加节点`,
+      );
       return true;
     }
 
     const state = this.states.get(canvas);
-    const box = group.getBBox?.() ?? {
-      minX: group.x,
-      minY: group.y,
-      maxX: group.x + group.width,
-      maxY: group.y + group.height,
-    };
-    let nativeContained: CanvasNodeLike[] = [];
-    try {
-      if (state?.origGetContainingNodes) {
-        nativeContained = state.origGetContainingNodes(box) as CanvasNodeLike[];
-      } else if (typeof canvas.getContainingNodes === 'function') {
-        nativeContained = canvas.getContainingNodes(box);
+    let totalMembers = 0;
+    for (const group of action.unlocked) {
+      const box = group.getBBox?.() ?? {
+        minX: group.x,
+        minY: group.y,
+        maxX: group.x + group.width,
+        maxY: group.y + group.height,
+      };
+      let nativeContained: CanvasNodeLike[] = [];
+      try {
+        if (state?.origGetContainingNodes) {
+          nativeContained = state.origGetContainingNodes(box) as CanvasNodeLike[];
+        } else if (typeof canvas.getContainingNodes === 'function') {
+          nativeContained = canvas.getContainingNodes(box);
+        }
+      } catch {
+        nativeContained = [];
       }
-    } catch {
-      nativeContained = [];
-    }
-    // 已经属于其他锁定分组的节点（包括嵌套的锁定分组）不被新的锁重复占有。
-    const protectedIds = collectProtectedNodeIds(this.getActiveGroupLocks(canvas));
-    const byId = new Map<string, CanvasNodeLike>();
-    for (const node of nativeContained) {
-      if (node === group || canvas.nodes.get(node.id) !== node || protectedIds.has(node.id)) {
-        continue;
+      // 每个新锁都独立保存自己当前的几何成员；嵌套或部分重叠的分组可以各自包含同一节点，
+      // 拖动其中任意一个时，其他锁定分组会通过动态贴合继续包住共享成员。
+      const byId = new Map<string, CanvasNodeLike>();
+      for (const node of nativeContained) {
+        if (node === group || canvas.nodes.get(node.id) !== node) continue;
+        byId.set(node.id, node);
       }
-      byId.set(node.id, node);
+      const memberNodes = Array.from(byId.values());
+      const members = memberNodes.map((node) => node.id);
+      const padding = deriveGroupLockPadding(group, memberNodes, this.resolveGroupPadding());
+      writeGroupLock(group, members, padding);
+      this.groupLockPaddings.set(group, padding);
+      totalMembers += members.length;
     }
-    const memberNodes = Array.from(byId.values());
-    const members = memberNodes.map((node) => node.id);
-    const padding = deriveGroupLockPadding(group, memberNodes, this.resolveGroupPadding());
-    writeGroupLock(group, members, padding);
-    this.groupLockPaddings.set(group, padding);
     this.syncGroupLockDecorations(canvas);
     canvas.requestFrame();
     canvas.requestSave();
-    new Notice(`已锁定分组组合（${members.length} 个节点）`);
+    if (action.targets.length === 1) {
+      new Notice(`已锁定分组组合（${totalMembers} 个节点）`);
+    } else if (action.locked.length > 0) {
+      new Notice(
+        `已锁定 ${action.unlocked.length} 个未锁分组（共 ${totalMembers} 个节点），其余 ${action.locked.length} 个已锁分组保持不变`,
+      );
+    } else {
+      new Notice(`已锁定 ${action.unlocked.length} 个分组（共 ${totalMembers} 个节点）`);
+    }
     return true;
   }
 

@@ -57,7 +57,7 @@ export function registerCommands(plugin: CanvasEnhancerPlugin): void {
     checkCallback: (checking: boolean) => {
       if (!plugin.settings.enableGroupLock) return false;
       const canvas = plugin.manager.getActiveCanvas();
-      if (!canvas || canvas.readonly || !plugin.manager.getGroupLockTarget(canvas)) return false;
+      if (!canvas || canvas.readonly || !plugin.manager.getGroupLockAction(canvas)) return false;
       if (!checking) plugin.manager.toggleGroupLock(canvas);
       return true;
     },

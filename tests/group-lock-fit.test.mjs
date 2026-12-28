@@ -22,9 +22,9 @@ const require = createRequire(import.meta.url);
 const M = require(outFile);
 test.after(() => rmSync(outDir, { recursive: true, force: true }));
 
-function fakeGroup({ x = 0, y = 0, width = 500, height = 400, unknownData = {} } = {}) {
+function fakeGroup({ id = 'group-1', x = 0, y = 0, width = 500, height = 400, unknownData = {} } = {}) {
   return {
-    id: 'group-1',
+    id,
     x,
     y,
     width,
@@ -177,4 +177,43 @@ test('extra padding is kept on every side as the member hull changes', () => {
     width: 330,
     height: 140,
   });
+});
+
+test('batch action includes every selected group and ignores ordinary nodes or duplicates', () => {
+  const groupA = fakeGroup({ id: 'outer' });
+  const groupB = fakeGroup({ id: 'inner' });
+  const groupC = fakeGroup({ id: 'overlap' });
+  const ordinaryNode = { ...node('text', 0, 0, 100, 100), nodeEl: { classList: { contains: () => false } } };
+  assert.equal(M.resolveGroupLockBatchState([]), null);
+  assert.equal(M.resolveGroupLockBatchState([ordinaryNode]), null);
+  const action = M.resolveGroupLockBatchState([groupA, groupB, ordinaryNode, groupA, groupC]);
+  assert.equal(action.mode, 'lock');
+  assert.deepEqual(action.targets.map((g) => g.id), ['outer', 'inner', 'overlap']);
+  assert.deepEqual(action.locked, []);
+  assert.deepEqual(action.unlocked.map((g) => g.id), ['outer', 'inner', 'overlap']);
+});
+
+test('mixed batch only locks the unlocked groups and keeps existing lock data intact', () => {
+  const locked = fakeGroup({ id: 'already-locked' });
+  M.writeGroupLock(locked, ['old-member'], 40);
+  const lockedBefore = JSON.stringify(locked.unknownData);
+  const freshA = fakeGroup({ id: 'fresh-a' });
+  const freshB = fakeGroup({ id: 'fresh-b' });
+  const action = M.resolveGroupLockBatchState([locked, freshA, freshB]);
+  assert.equal(action.mode, 'lock');
+  assert.deepEqual(action.locked, [locked]);
+  assert.deepEqual(action.unlocked, [freshA, freshB]);
+  assert.equal(JSON.stringify(locked.unknownData), lockedBefore);
+});
+
+test('batch only switches to unlock when every selected group is already locked', () => {
+  const a = fakeGroup({ id: 'a' });
+  const b = fakeGroup({ id: 'b' });
+  M.writeGroupLock(a, ['m1'], 40);
+  M.writeGroupLock(b, ['m2'], 20);
+  const action = M.resolveGroupLockBatchState([a, b]);
+  assert.equal(action.mode, 'unlock');
+  assert.deepEqual(action.targets, [a, b]);
+  assert.deepEqual(action.locked, [a, b]);
+  assert.deepEqual(action.unlocked, []);
 });

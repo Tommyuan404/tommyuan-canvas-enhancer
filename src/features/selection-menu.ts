@@ -31,10 +31,10 @@ export function registerSelectionMenu(plugin: CanvasEnhancerPlugin): void {
         });
       };
 
-      const lockGroup =
-        settings.enableGroupLock && !canvas.readonly ? mgr.getGroupLockTarget(canvas) : null;
-      if (lockGroup) {
-        const locked = mgr.isGroupLocked(lockGroup);
+      const lockAction =
+        settings.enableGroupLock && !canvas.readonly ? mgr.getGroupLockAction(canvas) : null;
+      if (lockAction) {
+        const locked = lockAction.mode === 'unlock';
         add(locked ? '解锁分组' : '锁定分组', locked ? 'lucide-lock-open' : 'lucide-lock', () => {
           mgr.toggleGroupLock(canvas);
         });

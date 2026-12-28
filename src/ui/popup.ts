@@ -3,6 +3,7 @@ import type CanvasEnhancerPlugin from '../main';
 import { ALIGN_ACTIONS } from '../canvas/align';
 import type { MergeMode, SplitMode } from '../canvas/text-ops';
 import { getEdgeStyle, getNodeStyle, hasStyle } from '../canvas/style';
+import type { GroupLockBatchState } from '../canvas/group-lock';
 import { normalizeToolbarOrder } from '../toolbar-order';
 import {
   CanvasElement,
@@ -111,8 +112,8 @@ export class PopupMenuUI {
     const settings = this.plugin.settings;
     const selNodes = mgr.selectedNodes(canvas);
     const selEdges = mgr.selectedEdges(canvas);
-    const groupLockTarget =
-      settings.enableGroupLock && !canvas.readonly ? mgr.getGroupLockTarget(canvas) : null;
+    const groupLockAction =
+      settings.enableGroupLock && !canvas.readonly ? mgr.getGroupLockAction(canvas) : null;
     const showSplit =
       settings.enableSplitNode && !canvas.readonly && !!mgr.getSplitTarget(canvas);
     const showMerge =
@@ -127,7 +128,7 @@ export class PopupMenuUI {
     const showFlip = settings.enableFlipEdges && !canvas.readonly && selEdges.length > 0;
     const showHighResExport = selNodes.length > 0;
     if (
-      !groupLockTarget &&
+      !groupLockAction &&
       !showStyle &&
       !showFlip &&
       !showSplit &&
@@ -139,8 +140,8 @@ export class PopupMenuUI {
 
     const group = menu.menuEl.createDiv({ cls: 'ce-menu-group' });
 
-    if (groupLockTarget) {
-      const locked = mgr.isGroupLocked(groupLockTarget);
+    if (groupLockAction) {
+      const locked = groupLockAction.mode === 'unlock';
       const btn = this.createMenuButton(
         group,
         locked ? '解锁分组' : '锁定分组',
@@ -154,7 +155,7 @@ export class PopupMenuUI {
         ev.preventDefault();
         ev.stopPropagation();
         mgr.toggleGroupLock(canvas);
-        this.updateGroupLockButton(btn, mgr.isGroupLocked(groupLockTarget));
+        this.updateGroupLockButton(btn, mgr.getGroupLockAction(canvas));
       });
     }
 
@@ -239,7 +240,9 @@ export class PopupMenuUI {
     return btn;
   }
 
-  private updateGroupLockButton(btn: HTMLButtonElement, locked: boolean): void {
+  private updateGroupLockButton(btn: HTMLButtonElement, action: GroupLockBatchState | null): void {
+    if (!action) return;
+    const locked = action.mode === 'unlock';
     btn.classList.toggle('is-active', locked);
     btn.setAttribute('aria-label', locked ? '解锁分组' : '锁定分组');
     btn.setAttribute('aria-pressed', String(locked));
@@ -250,9 +253,7 @@ export class PopupMenuUI {
   syncGroupLockButton(canvas: CanvasLike): void {
     const btn = canvas.menu?.menuEl?.querySelector<HTMLButtonElement>(':scope > .ce-menu-group > .ce-group-lock-btn');
     if (!btn) return;
-    const target = this.plugin.manager.getGroupLockTarget(canvas);
-    if (!target) return;
-    this.updateGroupLockButton(btn, this.plugin.manager.isGroupLocked(target));
+    this.updateGroupLockButton(btn, this.plugin.manager.getGroupLockAction(canvas));
   }
 
   /* ------------------------- 原生颜色面板增强 ------------------------- */

@@ -351,7 +351,7 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     },
     groupLock: {
       name: '锁定分组成员',
-      desc: '锁定成员并让分组边框实时跟随：任意成员移动或缩放时，边框自动扩大或收紧并始终包含它；移动分组时成员一起随行，不被重叠分组拉走。',
+      desc: '锁定成员的组合关系并让分组边框实时跟随成员；可同时框选或多选一个／多个分组批量锁定，混合选择只锁未锁的，全部已锁时一次全部解锁。',
     },
     flipEdges: {
       name: '翻转边方向',
@@ -732,7 +732,7 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     },
     groupLock: {
       name: 'Lock group members',
-      desc: 'Lock membership with a live fitted frame: moving or resizing any member expands or tightens the border so it stays enclosed. Moving the group carries its members; overlapping groups cannot pull them away.',
+      desc: 'Lock group membership with a live fitted frame. Marquee- or multi-select one or more groups to lock every unlocked one; already locked groups stay unchanged. When all selected groups are locked, unlock them all.',
     },
     flipEdges: {
       name: 'Reverse edge direction',

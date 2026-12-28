@@ -62,6 +62,38 @@ export function writeGroupLock(
   group.unknownData[GROUP_LOCK_KEY] = data;
 }
 
+export interface GroupLockBatchState {
+  /** lock：至少一个分组未锁，只锁定未锁的；unlock：全部已锁，全部解锁。 */
+  mode: 'lock' | 'unlock';
+  targets: CanvasNodeLike[];
+  locked: CanvasNodeLike[];
+  unlocked: CanvasNodeLike[];
+}
+
+/**
+ * 计算一次批量锁定按钮动作。所有选中的分组都参与，不因嵌套或重叠排除任何分组：
+ * - 只要还有未锁分组：执行锁定，只处理未锁分组，已锁分组保持原样（混合状态不降级为解锁）；
+ * - 全部目标都已锁：执行解锁，一次解锁全部目标。
+ */
+export function resolveGroupLockBatchState(
+  groups: readonly CanvasNodeLike[],
+): GroupLockBatchState | null {
+  const targets = Array.from(new Set(groups.filter((group) => isGroupNode(group))));
+  if (targets.length === 0) return null;
+  const locked: CanvasNodeLike[] = [];
+  const unlocked: CanvasNodeLike[] = [];
+  for (const group of targets) {
+    if (readGroupLock(group)) locked.push(group);
+    else unlocked.push(group);
+  }
+  return {
+    mode: unlocked.length > 0 ? 'lock' : 'unlock',
+    targets,
+    locked,
+    unlocked,
+  };
+}
+
 function finiteRect(node: CanvasNodeLike): CanvasBounds | null {
   const { x, y, width, height } = node;
   if (![x, y, width, height].every((value) => typeof value === 'number' && Number.isFinite(value))) {
