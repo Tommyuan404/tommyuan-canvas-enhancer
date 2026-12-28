@@ -38,6 +38,8 @@ import {
 import { AlignActionId } from '../types';
 import {
   collectProtectedNodeIds,
+  deriveGroupLockPadding,
+  lockedGroupBoundsForMembers,
   readGroupLock,
   resolveGroupDragMembers,
   writeGroupLock,
@@ -245,6 +247,8 @@ export class CanvasManager {
   private alignKeyTimer: number | null = null;
   private alignKeyPending: AlignActionId | null = null;
   private groupLockSignatures = new WeakMap<CanvasLike, string>();
+  /** 旧版锁记录没有保存 padding 时，在本会话内缓存首次推导值。 */
+  private groupLockPaddings = new WeakMap<CanvasNodeLike, number>();
   /** 标记由插件快捷分组自己发起的 createGroupNode 调用，避免重复改写其矩形。 */
   private pluginGroupOptions = new WeakSet<object>();
 
@@ -919,7 +923,13 @@ export class CanvasManager {
         } catch (err) {
           manager.reportError(err);
         }
-        return origMoveResize.call(this, next, ...args);
+        const result = origMoveResize.call(this, next, ...args);
+        try {
+          manager.onNodeGeometryChanged(this);
+        } catch (err) {
+          manager.reportError(err);
+        }
+        return result;
       }) as unknown as AnyFn;
       this.patchedMethods.push({ proto, name: 'moveAndResize', orig: origMoveResize });
     }
@@ -3237,6 +3247,77 @@ export class CanvasManager {
 
   /* ----------------------- 分组锁定（锁定成员组合） ----------------------- */
 
+  /**
+   * 任意节点经原生 moveTo / resize / moveAndResize 改变几何后调用。
+   * 若它是某个锁定分组的成员，立即把该分组的边框重新贴合全部成员的当前包围盒；
+   * 分组本身被拖动时只移动其位置，不改写成员关系，成员的移动会自然保持同样的留白。
+   */
+  private onNodeGeometryChanged(moved: CanvasNodeLike): void {
+    if (!this.plugin.settings.enableGroupLock) return;
+    const canvas = moved?.canvas;
+    if (!canvas || !this.states.has(canvas) || canvas.nodes.get(moved.id) !== moved) return;
+    this.syncLockedGroupsContaining(canvas, moved, new Set<string>());
+  }
+
+  private syncLockedGroupsContaining(
+    canvas: CanvasLike,
+    changed: CanvasNodeLike,
+    visited: Set<string>,
+  ): void {
+    if (visited.has(changed.id)) return;
+    visited.add(changed.id);
+    for (const group of canvas.nodes.values()) {
+      if (group === changed || !isGroupNode(group)) continue;
+      const lock = readGroupLock(group);
+      if (!lock || !lock.members.includes(changed.id)) continue;
+      const members: CanvasNodeLike[] = [];
+      for (const id of lock.members) {
+        const member = canvas.nodes.get(id);
+        if (member) members.push(member);
+      }
+      const padding = this.resolveGroupLockPadding(group, lock, members);
+      const target = lockedGroupBoundsForMembers(members, padding);
+      if (!target) continue;
+      if (
+        group.x === target.x &&
+        group.y === target.y &&
+        group.width === target.width &&
+        group.height === target.height
+      ) {
+        continue;
+      }
+      group.x = target.x;
+      group.y = target.y;
+      group.width = target.width;
+      group.height = target.height;
+      if (typeof canvas.markMoved === 'function') {
+        canvas.markMoved(group);
+      } else {
+        try {
+          group.render?.();
+          canvas.requestFrame?.();
+        } catch {
+          /* ignore */
+        }
+      }
+      // 理论上嵌套锁定分组已由锁定入口排除；这里仍向上传播，兼容历史数据或外部写入的锁。
+      this.syncLockedGroupsContaining(canvas, group, visited);
+    }
+  }
+
+  private resolveGroupLockPadding(
+    group: CanvasNodeLike,
+    lock: NonNullable<ReturnType<typeof readGroupLock>>,
+    members: readonly CanvasNodeLike[],
+  ): number {
+    if (typeof lock.padding === 'number') return lock.padding;
+    const cached = this.groupLockPaddings.get(group);
+    if (cached !== undefined) return cached;
+    const derived = deriveGroupLockPadding(group, members, this.resolveGroupPadding());
+    this.groupLockPaddings.set(group, derived);
+    return derived;
+  }
+
   private getActiveGroupLocks(canvas: CanvasLike): Map<string, ReadonlySet<string>> {
     const locks = new Map<string, ReadonlySet<string>>();
     if (!this.plugin.settings.enableGroupLock) return locks;
@@ -3355,7 +3436,7 @@ export class CanvasManager {
   /**
    * 锁定：把当前几何包含的未受保护节点记录为该分组的固定成员。
    * 解锁：移除记录，立即恢复原生的“按位置包含”行为。
-   * 锁只影响拖动分组时哪些节点随行，不禁止单独移动节点或分组本身。
+   * 锁定后成员可自由移动或缩放，边框会实时贴合全部成员；拖动分组时成员仍固定随行。
    */
   toggleGroupLock(canvas: CanvasLike): boolean {
     this.ensureAttached(canvas);
@@ -3373,6 +3454,7 @@ export class CanvasManager {
     const existing = readGroupLock(group);
     if (existing) {
       writeGroupLock(group, null);
+      this.groupLockPaddings.delete(group);
       this.syncGroupLockDecorations(canvas);
       canvas.requestFrame();
       canvas.requestSave();
@@ -3399,19 +3481,18 @@ export class CanvasManager {
     }
     // 已经属于其他锁定分组的节点（包括嵌套的锁定分组）不被新的锁重复占有。
     const protectedIds = collectProtectedNodeIds(this.getActiveGroupLocks(canvas));
-    const members = Array.from(
-      new Set(
-        nativeContained
-          .filter(
-            (node) =>
-              node !== group &&
-              canvas.nodes.get(node.id) === node &&
-              !protectedIds.has(node.id),
-          )
-          .map((node) => node.id),
-      ),
-    );
-    writeGroupLock(group, members);
+    const byId = new Map<string, CanvasNodeLike>();
+    for (const node of nativeContained) {
+      if (node === group || canvas.nodes.get(node.id) !== node || protectedIds.has(node.id)) {
+        continue;
+      }
+      byId.set(node.id, node);
+    }
+    const memberNodes = Array.from(byId.values());
+    const members = memberNodes.map((node) => node.id);
+    const padding = deriveGroupLockPadding(group, memberNodes, this.resolveGroupPadding());
+    writeGroupLock(group, members, padding);
+    this.groupLockPaddings.set(group, padding);
     this.syncGroupLockDecorations(canvas);
     canvas.requestFrame();
     canvas.requestSave();

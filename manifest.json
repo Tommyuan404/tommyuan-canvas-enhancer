@@ -1,7 +1,7 @@
 {
   "id": "tommyuan-canvas-enhancer",
   "name": "Tommyuan Canvas Enhancer",
-  "version": "0.23.2",
+  "version": "0.24.0",
   "minAppVersion": "1.16.2",
   "description": "Enhance Canvas with custom fonts, deeper backgrounds, node/edge styles, default colors, group labels, bulk edge recoloring, Domain titles, zoom, snapping, marquee selection, text tools, locks, minimap, search, and HD PNG export.",
   "author": "Tommyuan",

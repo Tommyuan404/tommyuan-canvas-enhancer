@@ -334,6 +334,8 @@ export interface CanvasLike {
   view: CanvasViewLike;
   updateSelection(cb: () => void, ...rest: unknown[]): unknown;
   requestFrame(t?: number): unknown;
+  /** 原生内部：标记节点已移动，下一帧重新渲染并重新建立索引。 */
+  markMoved?(node: CanvasNodeLike): void;
   /** 相机当前缩放（log2）及线性缩放倍率 */
   zoom?: number;
   scale?: number;
