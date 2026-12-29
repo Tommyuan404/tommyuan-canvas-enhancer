@@ -144,6 +144,20 @@ test('node and group center alignment keeps the group rigid and centers within o
   const circleCenter = circle.x + circle.width / 2;
   assert.ok(Math.abs(groupCenter - circleCenter) <= 0.5);
   assert.equal(circle.y, 440);
+
+  // 水平居中：分组边框保持不动，圆形节点竖向移到分组边框的中心线；
+  // 分组高度为奇数、节点高度为偶数，整数坐标下允许最多 0.5px 的奇偶舍入差。
+  const horizontal = demoGroupAndCircle();
+  M.executeAlignAction(horizontal.canvas, 'horizontalCenter', { groupAware: true });
+  assert.deepEqual(rect(horizontal.group), { x: -304, y: 266, width: 769, height: 589 });
+  assert.deepEqual(rect(horizontal.circle), { x: 540, y: 436, width: 250, height: 250 });
+  assert.deepEqual(
+    [horizontal.red.y, horizontal.blue.y, horizontal.purple.y, horizontal.green.y],
+    [301, 301, 420, 760],
+  );
+  const groupCenterY = horizontal.group.y + horizontal.group.height / 2;
+  const circleCenterY = horizontal.circle.y + horizontal.circle.height / 2;
+  assert.ok(Math.abs(groupCenterY - circleCenterY) <= 0.5);
 });
 
 test('two groups align as rigid units: frames and members move by the same offset', () => {
