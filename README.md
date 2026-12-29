@@ -4,7 +4,7 @@
 
 作者：Tommyuan
 
-当前版本：**v0.32.0**（最低 Obsidian 1.16.2）
+当前版本：**v0.32.1**（最低 Obsidian 1.16.2）
 
 **Tommyuan Canvas Enhancer** 是一个增强 Obsidian 原生白板的插件，所有处理都在本地完成。插件设置页面支持简体中文和英文：默认跟随 Obsidian 的界面语言，也可在设置页最顶部的「界面语言」中手动切换；其余操作界面目前仍为简体中文。
 
@@ -45,6 +45,11 @@
 ## 更新日志
 
 这里按本地发布日期记录每个日期新增的功能。
+
+### 2026-12-29 · v0.32.1
+
+- **修复社区目录警告「Build output does not match the released main.js artifact」**：原因是 Windows 工作区部分源码保留了 CRLF，而仓库与社区目录在 Linux 上按 LF 检出；esbuild 的内联 source map 会保留输入源码的换行，导致同一份源码在本地与审核环境生成的 `main.js` 字节不一致。已把受影响的源码恢复为仓库要求的 LF，并让构建脚本在打包前统一把输入源码的 CRLF／CR 归一化为 LF，之后 Windows 本地无论源码换行如何，产物都保持一致。无功能行为变化，v0.32.0 的全部功能与修复均保留。
+- **可复现发布**：新增 `.github/workflows/release.yml`，在 Ubuntu 上按已提交的 `package-lock.json` 用 `npm ci` 安装锁定依赖，通过类型检查、lint、82 项测试后构建，并把同一份 CI 产物作为 `main.js`、`manifest.json`、`styles.css` 发布到 GitHub Release 并上传留存工件。`v0.32.1` 由该工作流直接构建和上传；发布后重新触发 Obsidian 社区目录扫描验证警告清除。
 
 ### 2026-12-29 · v0.32.0
 

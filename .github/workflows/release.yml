@@ -1,0 +1,84 @@
+name: Build and release plugin
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - '[0-9]*.[0-9]*.[0-9]*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build release bundle
+        run: npm run build
+
+      - name: Verify tag matches manifest and package versions
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          node -e "
+            const manifest = require('./manifest.json');
+            const pkg = require('./package.json');
+            if (manifest.version !== process.env.RELEASE_TAG || pkg.version !== process.env.RELEASE_TAG) {
+              console.error('Release tag must match manifest.json and package.json:', manifest.version, pkg.version);
+              process.exit(1);
+            }
+          "
+
+      - name: Record artifact checksums
+        run: sha256sum main.js manifest.json styles.css
+
+      - name: Upload reproducible build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tommyuan-canvas-enhancer-${{ github.ref_name }}
+          path: |
+            main.js
+            manifest.json
+            styles.css
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish GitHub release from CI build
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" main.js manifest.json styles.css --clobber
+          else
+            gh release create "$RELEASE_TAG" main.js manifest.json styles.css \
+              --verify-tag \
+              --title "Tommyuan Canvas Enhancer v$RELEASE_TAG" \
+              --generate-notes \
+              --latest
+          fi
