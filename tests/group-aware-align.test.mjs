@@ -83,6 +83,13 @@ function rect(n) {
 function demoGroupAndCircle() {
   // 与用户演示白板一致：锁定分组边框 = 成员包围盒 + 35px 留白，右侧另有一个圆形节点。
   const group = node('group', -304, 266, 769, 589, true);
+  group.unknownData = {
+    enhancerGroupLock: {
+      version: 1,
+      members: ['red', 'blue', 'purple', 'green'],
+      padding: 35,
+    },
+  };
   const red = node('red', -269, 301, 250, 60);
   const blue = node('blue', 180, 301, 250, 60);
   const purple = node('purple', 180, 420, 250, 60);
@@ -131,7 +138,7 @@ test('turning group-aware alignment off restores the previous frame-only behavio
   assert.equal(defaultsOff.red.x, -269);
 });
 
-test('node and group center alignment keeps the group rigid and centers within one pixel', () => {
+test('node and group center alignment keeps the group rigid and makes centers exactly equal', () => {
   const { canvas, group, red, blue, purple, green, circle } = demoGroupAndCircle();
   M.executeAlignAction(canvas, 'verticalCenter', { groupAware: true });
   assert.equal(red.x, -106);
@@ -142,22 +149,51 @@ test('node and group center alignment keeps the group rigid and centers within o
   assert.equal(group.x + group.width - blue.x - blue.width, 35);
   const groupCenter = group.x + group.width / 2;
   const circleCenter = circle.x + circle.width / 2;
-  assert.ok(Math.abs(groupCenter - circleCenter) <= 0.5);
+  assert.equal(circle.x, 118.5);
+  assert.equal(groupCenter, circleCenter);
   assert.equal(circle.y, 440);
 
-  // 水平居中：分组边框保持不动，圆形节点竖向移到分组边框的中心线；
-  // 分组高度为奇数、节点高度为偶数，整数坐标下允许最多 0.5px 的奇偶舍入差。
+  // 水平居中：分组边框保持不动，圆形节点允许半像素坐标，竖向中心与奇数高度的边框完全重合。
   const horizontal = demoGroupAndCircle();
   M.executeAlignAction(horizontal.canvas, 'horizontalCenter', { groupAware: true });
   assert.deepEqual(rect(horizontal.group), { x: -304, y: 266, width: 769, height: 589 });
-  assert.deepEqual(rect(horizontal.circle), { x: 540, y: 436, width: 250, height: 250 });
+  assert.deepEqual(rect(horizontal.circle), { x: 540, y: 435.5, width: 250, height: 250 });
   assert.deepEqual(
     [horizontal.red.y, horizontal.blue.y, horizontal.purple.y, horizontal.green.y],
     [301, 301, 420, 760],
   );
   const groupCenterY = horizontal.group.y + horizontal.group.height / 2;
   const circleCenterY = horizontal.circle.y + horizontal.circle.height / 2;
-  assert.ok(Math.abs(groupCenterY - circleCenterY) <= 0.5);
+  assert.equal(groupCenterY, circleCenterY);
+});
+
+test('ordinary nodes also use half-pixel coordinates when needed for exact centering', () => {
+  const a = node('a', 0, 0, 100, 80);
+  const b = node('b', 151, 0, 125, 80);
+  const canvas = makeCanvas([a, b]);
+  canvas.selection.add(a);
+  canvas.selection.add(b);
+  M.executeAlignAction(canvas, 'verticalCenter', { groupAware: true });
+  assert.equal(a.x, 88);
+  assert.equal(b.x, 75.5);
+  assert.equal(a.x + a.width / 2, b.x + b.width / 2);
+});
+
+test('a non-member node centered inside a locked frame stays independent in later alignments', () => {
+  const { canvas, group, circle, red, blue, purple, green } = demoGroupAndCircle();
+  // 与运行时管理器一致：锁定分组只返回锁记录里的成员，不把它几何范围内的普通节点当成成员。
+  const resolveGroupMembers = (target) =>
+    target === group ? [red, blue, purple, green] : [];
+  const options = { groupAware: true, resolveGroupMembers };
+  M.executeAlignAction(canvas, 'verticalCenter', options);
+  assert.equal(group.x, -141);
+  assert.equal(circle.x, 118.5);
+  assert.ok(circle.x >= group.x && circle.x + circle.width <= group.x + group.width);
+
+  M.executeAlignAction(canvas, 'right', options);
+  assert.equal(group.x + group.width, 628);
+  assert.equal(circle.x, 378);
+  assert.equal(circle.x + circle.width, group.x + group.width);
 });
 
 test('two groups align as rigid units: frames and members move by the same offset', () => {

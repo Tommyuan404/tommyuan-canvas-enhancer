@@ -154,6 +154,17 @@ interface TextNodeSize {
   height: number;
 }
 
+interface CanvasHistoryRecordLike {
+  id?: unknown;
+  x?: unknown;
+  y?: unknown;
+}
+
+interface CanvasHistoryLike {
+  current?: unknown;
+  data?: Record<number, { nodes?: CanvasHistoryRecordLike[] } | undefined>;
+}
+
 interface PatchableProto {
   [key: string]: unknown;
   render?: AnyFn;
@@ -175,6 +186,7 @@ export interface CanvasState {
   origGetContainingNodes?: AnyFn | null;
   origUndo?: AnyFn | null;
   origRedo?: AnyFn | null;
+  origSetData?: AnyFn | null;
   origZoomBy?: AnyFn | null;
   origZoomToBbox?: AnyFn | null;
   origObjectSnapDistance?: number | null;
@@ -310,6 +322,7 @@ export class CanvasManager {
       origGetContainingNodes: null,
       origUndo: null,
       origRedo: null,
+      origSetData: null,
       origZoomBy: null,
       origZoomToBbox: null,
       origObjectSnapDistance: null,
@@ -570,6 +583,21 @@ export class CanvasManager {
       };
     }
 
+    // 打开／切换白板时原生会用取整后的节点重建画布；载入完成后立即从原始数据补回半像素坐标。
+    const originalSetData = canvas.setData?.bind(canvas);
+    if (typeof originalSetData === 'function') {
+      state.origSetData = originalSetData as unknown as AnyFn;
+      canvas.setData = function (this: CanvasLike, data: Record<string, unknown>) {
+        const result = originalSetData.call(this, data);
+        try {
+          manager.restorePersistedSubpixelPositions(canvas);
+        } catch (err) {
+          manager.reportError(err);
+        }
+        return result;
+      };
+    }
+
     this.patchExtendedZoom(canvas, state);
     this.patchConnectionSnap(canvas, state);
     this.patchMarqueeEdgeSelection(canvas, state);
@@ -618,6 +646,7 @@ export class CanvasManager {
     this.patchMenu(canvas);
     this.patchInteractionLayer(canvas);
     this.refreshCanvas(canvas);
+    this.schedulePersistedSubpixelRestore(canvas, state);
     // 挂载时视图可能尚未初始化完 scope；下一轮事件循环再确认一次视图级快捷键已注册。
     window.setTimeout(() => {
       if (this.states.get(canvas) !== state) return;
@@ -1462,6 +1491,13 @@ export class CanvasManager {
         /* ignore */
       }
     }
+    if (state.origSetData) {
+      try {
+        canvas.setData = state.origSetData;
+      } catch {
+        /* ignore */
+      }
+    }
     const wasExtendedZoom = state.extendedZoomBypass;
     try {
       if (state.origZoomBy) canvas.zoomBy = state.origZoomBy;
@@ -1978,6 +2014,7 @@ export class CanvasManager {
       const result = executeAlignAction(canvas, action, {
         groupAware: this.plugin.settings.enableGroupAwareAlign !== false,
         resolveGroupMembers: (group) => this.resolveAlignGroupMembers(canvas, group),
+        onNodeMoved: (node) => this.onNodeGeometryChanged(node),
       });
       if (!result.ok && result.reason) new Notice(result.reason);
     } catch (err) {
@@ -1993,6 +2030,17 @@ export class CanvasManager {
    */
   private resolveAlignGroupMembers(canvas: CanvasLike, group: CanvasNodeLike): CanvasNodeLike[] {
     const state = this.states.get(canvas);
+    // 锁定分组的成员只认锁记录。精确居中后普通节点可能落在分组边框内部，
+    // 但它不是锁定成员，后续对齐仍须作为独立的普通节点参与，不能被分组“吞掉”。
+    const lock = this.plugin.settings.enableGroupLock !== false ? readGroupLock(group) : null;
+    if (lock) {
+      const lockedMembers: CanvasNodeLike[] = [];
+      for (const id of lock.members) {
+        const member = canvas.nodes.get(id);
+        if (member && isNode(member)) lockedMembers.push(member);
+      }
+      return lockedMembers;
+    }
     const bbox = group.getBBox?.() ?? {
       minX: group.x,
       minY: group.y,
@@ -3503,6 +3551,11 @@ export class CanvasManager {
     const refresh = (): void => {
       if (!this.states.has(canvas)) return;
       try {
+        this.restoreSubpixelHistoryPositions(canvas);
+      } catch (err) {
+        this.reportError(err);
+      }
+      try {
         this.syncGroupLockDecorations(canvas);
       } catch (err) {
         this.reportError(err);
@@ -3512,6 +3565,77 @@ export class CanvasManager {
     };
     refresh();
     window.setTimeout(refresh, 0);
+  }
+
+  /**
+   * 原生撤销／重做会把节点坐标取整，导致精确居中的半像素位置在重做后丢失。
+   * 历史快照本身保留了我们写入的半像素值：恢复后把快照中的非整数坐标补回运行时节点，
+   * 并用不追加历史记录的方式保存，保证撤销／重做后仍然真正对齐。
+   */
+  private restoreSubpixelHistoryPositions(canvas: CanvasLike): void {
+    const history = (canvas as unknown as { history?: CanvasHistoryLike }).history;
+    if (!history || typeof history.current !== 'number') return;
+    const snapshot = history.data?.[history.current];
+    if (!snapshot || !Array.isArray(snapshot.nodes)) return;
+    this.applySubpixelCoordinates(canvas, snapshot.nodes, true);
+  }
+
+  /**
+   * Obsidian 打开文件时会把非整数节点坐标取整，但 canvas.data 中仍保留原始小数。
+   * 挂载到白板后按原始数据补回半像素位置，让重新打开的白板继续保持精确居中。
+   */
+  private restorePersistedSubpixelPositions(canvas: CanvasLike): void {
+    const raw = (canvas as unknown as { data?: { nodes?: CanvasHistoryRecordLike[] } }).data;
+    if (!raw || !Array.isArray(raw.nodes)) return;
+    if (raw.nodes.length === 0) return;
+    this.applySubpixelCoordinates(canvas, raw.nodes, false);
+  }
+
+  /** 原生加载可能在插件挂载之后才用取整坐标覆盖节点；文件打开后的短时间内多重试几次补回。 */
+  private schedulePersistedSubpixelRestore(canvas: CanvasLike, state: CanvasState): void {
+    for (const delay of [0, 60, 200, 500]) {
+      window.setTimeout(() => {
+        if (this.states.get(canvas) !== state) return;
+        try {
+          this.restorePersistedSubpixelPositions(canvas);
+        } catch (err) {
+          this.reportError(err);
+        }
+      }, delay);
+    }
+  }
+
+  private applySubpixelCoordinates(
+    canvas: CanvasLike,
+    records: CanvasHistoryRecordLike[],
+    save: boolean,
+  ): void {
+    const restored: CanvasNodeLike[] = [];
+    for (const record of records) {
+      if (!record || typeof record.id !== 'string') continue;
+      const x = record.x;
+      const y = record.y;
+      if (typeof x !== 'number' || typeof y !== 'number') continue;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (Number.isInteger(x) && Number.isInteger(y)) continue;
+      const node = canvas.nodes.get(record.id);
+      if (!node || (node.x === x && node.y === y)) continue;
+      node.x = x;
+      node.y = y;
+      restored.push(node);
+    }
+    if (restored.length === 0) return;
+    try {
+      canvas.requestFrame?.();
+      for (const node of restored) {
+        canvas.markMoved?.(node);
+        canvas.markDirty?.(node);
+        this.onNodeGeometryChanged(node);
+      }
+      if (save) canvas.requestSave(false);
+    } catch (err) {
+      this.reportError(err);
+    }
   }
 
   /** 当前选择中的全部分组（忽略同时选中的普通节点与连线），按选择顺序去重返回。 */

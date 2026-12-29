@@ -5,6 +5,7 @@ import {
   isGroupNode,
   isNode,
 } from '../types';
+import { readGroupLock } from './group-lock';
 
 export interface AlignActionInfo {
   id: AlignActionId;
@@ -133,11 +134,37 @@ function getAlignContext(canvas: CanvasLike): AlignContext | null {
   return { nodes: selected, bbox: bboxOfNodes(selected) };
 }
 
-function moveNode(node: CanvasNodeLike, x: number, y: number): boolean {
-  const nx = Math.round(x);
-  const ny = Math.round(y);
+interface MoveContext {
+  /** 开启分组整体对齐时允许半像素坐标，让奇偶尺寸不同的节点与分组边框也能精确共线。 */
+  precise: boolean;
+  /** 直接写入非整数坐标后通知管理器（例如让锁定分组重新贴合被单独移动的成员）。 */
+  notify?: (node: CanvasNodeLike) => void;
+}
+
+function quantizeCoordinate(value: number, precise: boolean): number {
+  return precise ? Math.round(value * 2) / 2 : Math.round(value);
+}
+
+function moveNode(node: CanvasNodeLike, x: number, y: number, context: MoveContext): boolean {
+  const nx = quantizeCoordinate(x, context.precise);
+  const ny = quantizeCoordinate(y, context.precise);
   if (node.x === nx && node.y === ny) return false;
-  node.moveTo({ x: nx, y: ny });
+  if (Number.isInteger(nx) && Number.isInteger(ny)) {
+    node.moveTo({ x: nx, y: ny });
+    return true;
+  }
+  // 原生 moveTo 会把坐标取整；半像素居中必须直接写入坐标并通知画布重绘／保存。
+  node.x = nx;
+  node.y = ny;
+  const canvas = node.canvas;
+  try {
+    canvas?.markMoved?.(node);
+    canvas?.markDirty?.(node);
+    canvas?.requestFrame?.();
+    context.notify?.(node);
+  } catch {
+    /* ignore */
+  }
   return true;
 }
 
@@ -152,6 +179,8 @@ export interface AlignOptions {
    * 这样外层的未锁定分组也能带上其中嵌套的锁定分组（及其成员）一起移动。
    */
   resolveGroupMembers?: (group: CanvasNodeLike) => CanvasNodeLike[];
+  /** 节点坐标发生半像素变化后的可选通知（用于锁定分组同步贴合）。 */
+  onNodeMoved?: (node: CanvasNodeLike) => void;
 }
 
 interface AlignUnit {
@@ -164,6 +193,34 @@ function nodeArea(node: CanvasNodeLike): number {
   const width = Number.isFinite(node.width) ? Math.max(0, node.width) : 0;
   const height = Number.isFinite(node.height) ? Math.max(0, node.height) : 0;
   return width * height;
+}
+
+function isLockedGroupNode(node: CanvasNodeLike): boolean {
+  return isGroupNode(node) && readGroupLock(node) !== null;
+}
+
+/** 锁定分组的边框由成员几何推导，只能落在整数坐标；其中心的小数部分由宽高奇偶决定。 */
+function lockedCenterParity(node: CanvasNodeLike, axis: 'x' | 'y'): number {
+  const size = axis === 'x' ? node.width : node.height;
+  return Math.abs(size % 2) > 0.0001 ? 0.5 : 0;
+}
+
+/**
+ * 精确居中的公共中心线：
+ * - 普通节点与未锁定分组可以落在半像素上，取包围盒中心即可；
+ * - 若选中了锁定分组，中心线必须符合其边框整数坐标的奇偶格点（整数或半整数）。
+ *   只有一个／同奇偶的锁定分组时可以做到所有单元中心完全相等；奇偶冲突时取最近的半像素。
+ */
+function resolveCenterLine(units: AlignUnit[], bbox: BBox, axis: 'x' | 'y'): number {
+  const min = axis === 'x' ? bbox.minX : bbox.minY;
+  const max = axis === 'x' ? bbox.maxX : bbox.maxY;
+  const desired = Math.round(((min + max) / 2) * 2) / 2;
+  const locked = units.filter((unit) => isLockedGroupNode(unit.node));
+  if (locked.length === 0) return desired;
+  const parity = lockedCenterParity(locked[0].node, axis);
+  const compatible = locked.every((unit) => lockedCenterParity(unit.node, axis) === parity);
+  if (!compatible) return desired;
+  return Math.round(desired - parity) + parity;
 }
 
 /** 读取分组当前包含的全部可移动节点（含嵌套分组及其成员）。 */
@@ -229,25 +286,44 @@ function buildAlignUnits(
   return units;
 }
 
-/** 把一个对齐单元整体平移整数像素，返回是否有任意节点实际移动。 */
-function moveUnitBy(unit: AlignUnit, dx: number, dy: number): boolean {
+/** 把一个对齐单元整体平移相同位移，返回是否有任意节点实际移动。 */
+function moveUnitBy(
+  unit: AlignUnit,
+  dx: number,
+  dy: number,
+  context: MoveContext,
+): boolean {
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return false;
-  if (dx === 0 && dy === 0) return false;
+  // 锁定分组的边框会被成员几何重新吸附到整数坐标，因此对它只取整数位移；
+  // 其余单元在精确模式下可以取半像素，保证奇偶尺寸不同的中心线完全重合。
+  const moveX = isLockedGroupNode(unit.node)
+    ? Math.round(dx)
+    : quantizeCoordinate(dx, context.precise);
+  const moveY = isLockedGroupNode(unit.node)
+    ? Math.round(dy)
+    : quantizeCoordinate(dy, context.precise);
+  if (moveX === 0 && moveY === 0) return false;
   let changed = false;
   // 先移动分组边框，再移动成员；锁定分组会随成员移动自动重新贴合，最终保持原有留白。
-  if (moveNode(unit.node, unit.node.x + dx, unit.node.y + dy)) changed = true;
+  if (moveNode(unit.node, unit.node.x + moveX, unit.node.y + moveY, context)) changed = true;
   for (const member of unit.members) {
-    if (moveNode(member, member.x + dx, member.y + dy)) changed = true;
+    if (moveNode(member, member.x + moveX, member.y + moveY, context)) changed = true;
   }
   return changed;
 }
 
-/** 将单元锚点（分组为边框，普通节点为自身）移到目标位置，成员按同一整数位移跟随。 */
-function moveUnitTo(unit: AlignUnit, targetX: number, targetY: number): boolean {
+/** 将单元锚点（分组为边框，普通节点为自身）移到目标位置，成员按相同位移跟随。 */
+function moveUnitTo(
+  unit: AlignUnit,
+  targetX: number,
+  targetY: number,
+  context: MoveContext,
+): boolean {
   return moveUnitBy(
     unit,
-    Math.round(targetX - unit.node.x),
-    Math.round(targetY - unit.node.y),
+    targetX - unit.node.x,
+    targetY - unit.node.y,
+    context,
   );
 }
 
@@ -310,38 +386,51 @@ export function executeAlignAction(
   if (nodes.length < 1) return { ok: false, reason: '请先选择至少两个节点' };
   const groupAware = options.groupAware === true && context.insideSingleGroup !== true;
   const units = buildAlignUnits(canvas, nodes, groupAware, options.resolveGroupMembers);
+  const moveContext: MoveContext = { precise: groupAware, notify: options.onNodeMoved };
 
   let changed = false;
 
   switch (action) {
     case 'left':
-      for (const unit of units) changed = moveUnitTo(unit, bbox.minX, unit.node.y) || changed;
+      for (const unit of units) {
+        changed = moveUnitTo(unit, bbox.minX, unit.node.y, moveContext) || changed;
+      }
       break;
     case 'right':
       for (const unit of units) {
-        changed = moveUnitTo(unit, bbox.maxX - unit.node.width, unit.node.y) || changed;
+        changed =
+          moveUnitTo(unit, bbox.maxX - unit.node.width, unit.node.y, moveContext) || changed;
       }
       break;
     case 'verticalCenter':
       // 垂直居中：各节点的水平中心落在同一条垂直线上，只移动 X。
-      for (const unit of units) {
-        const targetX = (bbox.minX + bbox.maxX - unit.node.width) / 2;
-        changed = moveUnitTo(unit, targetX, unit.node.y) || changed;
+      {
+        const centerX = resolveCenterLine(units, bbox, 'x');
+        for (const unit of units) {
+          const targetX = centerX - unit.node.width / 2;
+          changed = moveUnitTo(unit, targetX, unit.node.y, moveContext) || changed;
+        }
       }
       break;
     case 'top':
-      for (const unit of units) changed = moveUnitTo(unit, unit.node.x, bbox.minY) || changed;
+      for (const unit of units) {
+        changed = moveUnitTo(unit, unit.node.x, bbox.minY, moveContext) || changed;
+      }
       break;
     case 'bottom':
       for (const unit of units) {
-        changed = moveUnitTo(unit, unit.node.x, bbox.maxY - unit.node.height) || changed;
+        changed =
+          moveUnitTo(unit, unit.node.x, bbox.maxY - unit.node.height, moveContext) || changed;
       }
       break;
     case 'horizontalCenter':
       // 水平居中：各节点的垂直中心落在同一条水平线上，只移动 Y。
-      for (const unit of units) {
-        const targetY = (bbox.minY + bbox.maxY - unit.node.height) / 2;
-        changed = moveUnitTo(unit, unit.node.x, targetY) || changed;
+      {
+        const centerY = resolveCenterLine(units, bbox, 'y');
+        for (const unit of units) {
+          const targetY = centerY - unit.node.height / 2;
+          changed = moveUnitTo(unit, unit.node.x, targetY, moveContext) || changed;
+        }
       }
       break;
     case 'distributeHorizontal': {
@@ -355,7 +444,7 @@ export function executeAlignAction(
         const prev = list[i - 1];
         const cur = list[i];
         const targetX = prev.node.x + prev.node.width + gap;
-        changed = moveUnitTo(cur, targetX, cur.node.y) || changed;
+        changed = moveUnitTo(cur, targetX, cur.node.y, moveContext) || changed;
       }
       break;
     }
@@ -370,7 +459,7 @@ export function executeAlignAction(
         const prev = list[i - 1];
         const cur = list[i];
         const targetY = prev.node.y + prev.node.height + gap;
-        changed = moveUnitTo(cur, cur.node.x, targetY) || changed;
+        changed = moveUnitTo(cur, cur.node.x, targetY, moveContext) || changed;
       }
       break;
     }
@@ -405,25 +494,29 @@ export function executeAlignAction(
         for (let i = 1; i < flat.length; i++) {
           const cur = flat[i];
           changed =
-            moveUnitTo(cur, prev.node.x + prev.node.width + spacing, prev.node.y) || changed;
+            moveUnitTo(cur, prev.node.x + prev.node.width + spacing, prev.node.y, moveContext) ||
+            changed;
           prev = cur;
         }
       } else if (action === 'arrangeVertical') {
         let prev = flat[0];
         for (let i = 1; i < flat.length; i++) {
           const cur = flat[i];
-          changed = moveUnitTo(cur, prev.node.x, prev.node.y + prev.node.height + spacing) || changed;
+          changed =
+            moveUnitTo(cur, prev.node.x, prev.node.y + prev.node.height + spacing, moveContext) ||
+            changed;
           prev = cur;
         }
       } else {
         let y = bbox.minY;
         for (const row of rows) {
-          changed = moveUnitTo(row[0], bbox.minX, y) || changed;
+          changed = moveUnitTo(row[0], bbox.minX, y, moveContext) || changed;
           let rowHeight = row[0].node.height;
           for (let i = 1; i < row.length; i++) {
             const prev = row[i - 1];
             const cur = row[i];
-            changed = moveUnitTo(cur, prev.node.x + prev.node.width + spacing, y) || changed;
+            changed =
+              moveUnitTo(cur, prev.node.x + prev.node.width + spacing, y, moveContext) || changed;
             rowHeight = Math.max(rowHeight, cur.node.height);
           }
           y += rowHeight + spacing;

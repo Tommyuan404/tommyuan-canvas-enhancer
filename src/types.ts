@@ -340,6 +340,8 @@ export interface CanvasLike {
   requestFrame(t?: number): unknown;
   /** 原生内部：标记节点已移动，下一帧重新渲染并重新建立索引。 */
   markMoved?(node: CanvasNodeLike): void;
+  /** 原生内部：把元素标为待重绘／待保存。 */
+  markDirty?(el: CanvasElement): unknown;
   /** 相机当前缩放（log2）及线性缩放倍率 */
   zoom?: number;
   scale?: number;
@@ -366,6 +368,8 @@ export interface CanvasLike {
   /** 原生 Canvas 内部方法：当前视口对应的画布坐标范围 */
   getViewportBBox?(): CanvasBounds;
   requestSave(pushHistory?: boolean): void;
+  /** 原生内部：载入／替换整个白板数据（打开其他文件或重新载入时调用）。 */
+  setData?(data: Record<string, unknown>): void;
   undo?(): unknown;
   redo?(): unknown;
   zoomToSelection(): void;
