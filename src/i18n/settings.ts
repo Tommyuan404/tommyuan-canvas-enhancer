@@ -100,6 +100,7 @@ export interface SettingsText {
   gridSpacing: SettingCopy;
   gridColumns: SettingCopy;
   altClickMove: SettingCopy;
+  altClickJoinLockedGroup: SettingCopy;
   connectionSnapEnhance: SettingCopy;
   marqueeSelectEdges: SettingCopy;
   minimapHeading: string;
@@ -383,6 +384,10 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     altClickMove: {
       name: 'Alt + 点击移动节点',
       desc: '选中节点后，按住 Alt 点击白板空白处，将所选节点移动到点击位置。',
+    },
+    altClickJoinLockedGroup: {
+      name: 'Alt + 点击并入锁定分组',
+      desc: '使用 Alt + 点击移动节点或分组时，如果落点在现有已锁定分组的边框内，自动把本次移动的节点、分组及随行成员并入该锁定分组，并按它原有的留白重新贴合边框；无需解锁再重新锁定。只影响 Alt + 点击移动，普通拖动或新增的节点不会自动并入。需同时开启「Alt + 点击移动节点」和「锁定分组成员」。',
     },
     connectionSnapEnhance: {
       name: '连线时增强节点吸附范围',
@@ -776,6 +781,10 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     altClickMove: {
       name: 'Alt-click to move nodes',
       desc: 'With nodes selected, hold Alt and click an empty canvas spot to move the selection there.',
+    },
+    altClickJoinLockedGroup: {
+      name: 'Alt-click into a locked group',
+      desc: 'When moving nodes or groups with Alt-click, dropping inside an existing locked group also adds the moved nodes, groups, and their carried members to that lock and refits its frame with the lock padding. No unlocking or relocking is needed. Only Alt-click movement is affected; ordinary drags and newly added nodes do not join automatically. Requires both Alt-click to move nodes and Group membership lock.',
     },
     connectionSnapEnhance: {
       name: 'Stronger node snapping while connecting edges',

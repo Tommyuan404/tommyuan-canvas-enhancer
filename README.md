@@ -4,7 +4,7 @@
 
 作者：Tommyuan
 
-当前版本：**v0.30.1**（最低 Obsidian 1.16.2）
+当前版本：**v0.31.0**（最低 Obsidian 1.16.2）
 
 **Tommyuan Canvas Enhancer** 是一个增强 Obsidian 原生白板的插件，所有处理都在本地完成。插件设置页面支持简体中文和英文：默认跟随 Obsidian 的界面语言，也可在设置页最顶部的「界面语言」中手动切换；其余操作界面目前仍为简体中文。
 
@@ -20,7 +20,7 @@
 - **节点与连线样式**：节点可设圆形、菱形、六边形，边框可设虚线、点线、无边框及粗细；连线可设虚线、波浪线、流动虚线和粗细；新拖出的连线可继承节点颜色：原有「连线继承节点颜色」继承起点（来源）节点的颜色，新增「连线继承出口节点颜色」则继承终点（出口）节点的颜色，两者互斥、不能同时开启；可扩充原生颜色选择器；还可分别自定义深色、浅色主题下未设色节点边框、分组边框、连线与箭头以及分组左上角标签背景的默认颜色（默认关闭，见下方「默认颜色自定义」）。
 - **默认颜色自定义（深色／浅色主题各自自定义）**：设置 → 首页 → 默认颜色自定义。最上方是总开关「节点边框、分组边框、连线与箭头：修改默认色」，默认关闭；下面分「深色主题」「浅色主题」两个独立开关，也默认关闭。每个主题打开后依次显示「统一默认色」「节点边框」「分组边框」「分组左上角标签背景」「连线与箭头」；其中节点边框、分组边框、连线与箭头三类可跟随统一色或单独覆盖，「分组左上角标签背景」是独立一项：它只改未设色分组左上角显示名称的小底块背景，不参与统一默认色，留空保持原生；填写后自动按背景亮度在黑字或白字中选择对比度更高的一种。已设色分组保持自己的标签颜色，领域模式中央大标题不受影响。优先级固定为 **单独颜色 > 统一颜色 > 原生默认色**：单独框留空时跟随统一色，统一色也留空时使用原生默认色；单独框填写后，该类优先使用自己的颜色。颜色填空只接受不透明十六进制颜色 `#RGB` 或 `#RRGGBB`，填写完成后的输入框显示与保存值统一规范为小写六位；输入时会自动忽略空格等空白并即时清理，缺少 `#` 时会在颜色填写完整后立即补上，例如 `# CD5C5C` 和 `CD5C5C` 最终都会整理为 `#cd5c5c` 并正常生效；逐字输入尚未写满时不会提前显示错误，只有非法字符或位数过多才标红；非空但无效时不会生效，输入框会标红，离开输入框后恢复上一次有效值；留空或清空表示不使用该级颜色。输入框左侧的小色块可点击打开系统原生颜色盘，选定后自动写回输入框并立即生效；色块仍以实线、虚线、斜纹区分单独颜色、跟随统一色和原生默认色。浅色主题的统一默认色预填纯黑 `#000000`，因此打开总开关和「浅色主题」即可得到纯黑默认轮廓；深色主题颜色默认全空，需要自行填写，建议选比画布背景更亮的颜色，过暗仍可能看不清。颜色只作用于未手动设色的普通节点（含圆形、菱形、六边形默认轮廓）、未设色分组和未设色连线箭头；已设色元素、无边框节点、虚线／点线／波浪线／流动线、边框与线条粗细、搜索红色高亮、选中时的原生加粗、透明度及领域模式显示／隐藏规则均保持原样。只改显示，不写白板数据；关闭总开关或对应主题开关立即恢复原生，已填颜色保留。旧的「浅色主题默认轮廓纯黑」设置会自动迁移为总开关开启、浅色主题开启、浅色统一色 `#000000`。
 - **现有白板连线批量改色**：设置 → 首页 → 现有白板连线批量改色（位于「默认颜色自定义」下方的独立分组卡片，不再与默认颜色共用同一个大栏）。该大栏开关下方始终以缩进子项显示两个操作（带左侧归属竖线）：把当前白板全部连线的实际颜色重置为 Obsidian 原生默认色，或统一改为所选自定义色；大栏关闭时两个子项保持可见但变灰禁用，开启后可操作。自定义色通过「选择颜色」打开系统颜色盘，选定后立即改色并自动关闭颜色盘，界面只保留按钮与结果提示。只处理当前白板，不写入插件的默认色配置；会写入该白板，整批改动可用一次原生撤销恢复；只读白板不执行。
-- **布局与连接**：所选节点可网格整理；可翻转连线方向、选择相连节点并逐层扩展；`Alt` + 点击空白处可移动所选节点；`Ctrl+G` / `Cmd+G` 可快速把所选节点创建为原生分组。新建分组边距默认四周各 40px，可在「操作增强 → 自定义新建分组留白」中开关，并用滑块或右侧输入框把数值自定义为 0–200px 的整数；开启时键盘快速分组与手动右键「创建分组」使用完全相同的数值，关闭后快速分组回到默认 40px、手动创建回到原生留白。连线时可将目标节点吸附范围增强为原来的 3 倍，缩得很小时仍保证约 12 屏幕像素的有效吸附半径（默认开启，可在「操作增强 → 连线时增强节点吸附范围」关闭）。
+- **布局与连接**：所选节点可网格整理；可翻转连线方向、选择相连节点并逐层扩展；`Alt` + 点击空白处可移动所选节点或分组，开启「Alt + 点击并入锁定分组」时，落点在现有已锁定分组内还会自动把移动内容并入并按原有留白贴合边框；`Ctrl+G` / `Cmd+G` 可快速把所选节点创建为原生分组。新建分组边距默认四周各 40px，可在「操作增强 → 自定义新建分组留白」中开关，并用滑块或右侧输入框把数值自定义为 0–200px 的整数；开启时键盘快速分组与手动右键「创建分组」使用完全相同的数值，关闭后快速分组回到默认 40px、手动创建回到原生留白。连线时可将目标节点吸附范围增强为原来的 3 倍，缩得很小时仍保证约 12 屏幕像素的有效吸附半径（默认开启，可在「操作增强 → 连线时增强节点吸附范围」关闭）。
 - **新建分组名称留空**：开启后（默认开启），用 `Ctrl+G` / `Cmd+G` 快速分组，或用 Obsidian 原生「创建分组」（右键菜单等）新建分组时，分组名称不再先填入并全选「未命名组」，而是一开始就完全空白，同时仍会立即进入命名状态，可以直接输入；若不想命名，直接点击别处或按回车，分组会保持真正的无名称，不留下任何文字。关闭后恢复原生行为，先显示默认的「未命名组」。只影响新建分组的那一刻，不改动已有分组；留空的新分组不会把「未命名组」写入白板数据，一次撤销即可完整撤回这次新建。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强 → 新建分组名称留空** 中关闭。
 - **双击分组边框重命名**：默认开启。不必先选中分组再寻找并点击分组名称文字：直接双击分组的边框轮廓（边框线附近，向内约 10px、向外约 6px 都算命中），就会自动选中并聚焦该分组，打开原生命名输入框并全选原有名称，直接输入新名称即可替换，按回车或点击别处保存。无论分组当前是否已选中、原本有没有名称都适用；双击分组内部的卡片、连线、分组名称文字、工具栏按钮或其他控件仍按各自原生方式处理，只读白板不生效。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强 → 双击分组边框重命名** 中开关；不会移动或缩放分组，也不改动其它白板数据。
 - **小地图与导航**：右下角可折叠小地图；可用滚轮以鼠标位置为中心缩放，并可突破原生的最远缩小限制查看整张白板。
@@ -32,7 +32,8 @@
 - **框选连线（批量改色 / 删除）**：在空白处按住鼠标拖出选框时，除了原生节点，边框碰到或框住的可见连线也会被选中，不必再一根一根点击。按实际可见几何判断：弯曲连线用真实曲线而非外接矩形，波浪样式用可见波形，按实际线宽容错，并包含箭头与标签；Shift 框选沿用原生切换规则。选中后可像原生多选一样用浮动工具栏一次性改颜色或按 Delete 删除。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强 → 框选时同时选中碰到的连线** 中关闭。
 - **自定义对齐快捷键**：可自行设置按键序列，快速执行对齐、排列、分布和拉伸。新增「优化分组对齐」开关（默认开启）：对齐、分布或排列时把所选分组作为一个整体，移动分组边框的同时内部全部成员跟随同一位移，锁定分组继续保持原有留白，避免「节点与分组」或「分组与分组」对不齐；关闭可恢复原有逐元素移动行为。
 - **插件工具栏按钮排序**：设置页顶部「界面语言」下方新增排序界面，可拖动行左侧手柄或点击上下箭头，仅调整本插件追加的按钮顺序，默认依次为「锁定／解锁分组、增强样式、翻转边方向、拆分节点、合并节点、高清导出 PNG」。顺序自动保存，重开或重载后仍保留，也可一键恢复默认；按钮仍按当前选择与功能开关自动显示或隐藏，Obsidian 原生按钮的位置和顺序完全不变。
-- **锁定分组成员（分组边框实时跟随）**：选中分组后点击工具栏锁按钮，分组右上角会出现锁角标，按钮变为解锁图标。锁定后仍可自由选择并移动、缩放组内任意成员；分组边框会跟随全部锁定成员的当前范围实时变化，向外拖时边框立即扩大，向内收时同步收紧，始终保留锁定时四周的留白并把每个成员包含在内，不会等到松手才更新。移动整个分组时锁定成员仍一起随行，不会被重叠分组误拉走；新增节点不会自动纳入，解锁即恢复原生按位置包含。旧版只有成员列表的锁记录无需重新锁定，会自动按当前分组几何推导并保留留白。支持直接框选或按住 Shift 多选一个／多个分组（即使同时选中组内节点或连线）后批量操作：只要选中的分组里还有未锁的，就只锁定未锁分组、已锁分组保持原样；全部已锁时一次全部解锁。多个分组无论嵌套或部分重叠都全部参与，各自独立记录自己的成员并分别跟随。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强 → 锁定分组成员** 中启用或停用；停用不会删除已有锁数据。锁定、解锁与成员移动支持原生撤销 / 重做并随白板保存。
+- **锁定分组成员（分组边框实时跟随）**：选中分组后点击工具栏锁按钮，分组右上角会出现锁角标，按钮变为解锁图标。锁定后仍可自由选择并移动、缩放组内任意成员；分组边框会跟随全部锁定成员的当前范围实时变化，向外拖时边框立即扩大，向内收时同步收紧，始终保留锁定时四周的留白并把每个成员包含在内，不会等到松手才更新。移动整个分组时锁定成员仍一起随行，不会被重叠分组误拉走；普通拖动、原生复制或新增的节点不会自动纳入，解锁即恢复原生按位置包含（如需明确把节点或分组加入现有锁定分组，可使用下方开关）。旧版只有成员列表的锁记录无需重新锁定，会自动按当前分组几何推导并保留留白。支持直接框选或按住 Shift 多选一个／多个分组（即使同时选中组内节点或连线）后批量操作：只要选中的分组里还有未锁的，就只锁定未锁分组、已锁分组保持原样；全部已锁时一次全部解锁。多个分组无论嵌套或部分重叠都全部参与，各自独立记录自己的成员并分别跟随。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强 → 锁定分组成员** 中启用或停用；停用不会删除已有锁数据。锁定、解锁与成员移动支持原生撤销 / 重做并随白板保存。
+- **Alt + 点击并入锁定分组（默认开启）**：位置在 **设置 → 操作增强 → Alt + 点击移动节点** 下方。选中节点或分组后，按住 `Alt` 点击现有已锁定分组的内部，会在完成原有移动的同时，把本次移动的普通节点、分组本身以及随行成员一并加入该锁定分组的成员名单，无需先解锁、重新拖入再重新锁定。旧成员全部保留，已属于目标的成员不重复；目标原有的留白保持不变，边框按全部新旧成员重新贴合，放得下时保持原边框，新成员超出原范围时自动向外扩展。移入的分组可以是未锁定分组，也可以是已锁定分组：后者的独立成员关系和自己的留白保持不变，成为目标分组内的嵌套锁定分组，之后拖动目标分组时它会连同内部成员一起随行。关掉此开关仍可正常用 `Alt` + 点击自由移动，但不会改变任何锁定成员；需同时开启「Alt + 点击移动节点」和「锁定分组成员」。只影响 `Alt` + 点击，普通鼠标拖动和快捷键对齐不会自动并入。
 - **拆分节点**：选中单个原生文本卡片，点击浮动工具栏的拆分图标，在弹出的小面板中选择以每行、以空行或以独立成行的分隔符（`---`）拆分。不会创建分组；拆分结果在原位置下方依次排列，每个节点的宽度不小于新建文本节点的默认宽度（250 px），高度自动适应内容。
 - **合并节点**：选中两个或更多原生文本卡片，点击合并图标，选择「合并后，贴着合」（单换行连接）或「合并后，隔着合」（空行连接）。节点按从上到下的顺序合并，结果沿用最上方节点的位置、颜色与样式，宽度取所选节点中的最大值（不小于默认宽度）。
 - 拆分与合并可分别在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强** 中关闭，可使用 Obsidian 原生撤销 / 重做恢复操作。目前仅支持原生文本节点。
@@ -44,6 +45,14 @@
 ## 更新日志
 
 这里按本地发布日期记录每个日期新增的功能。
+
+### 2026-12-29 · v0.31.0
+
+- **新功能：Alt + 点击并入锁定分组（开关，默认开启）**：设置 → 操作增强 → Alt + 点击移动节点下方新增「Alt + 点击并入锁定分组」。用 `Alt` + 点击把所选节点或分组移入现有已锁定分组时，它会在原有移动完成后自动成为该锁定分组的成员，不再需要先解锁、把内容拖进去、再重新锁定。移入的普通节点保留，目标旧成员也全部保留；本身已是成员的节点不会被重复写入。即使这次点击取整后坐标没变（例如节点原本已在边框内但不是成员），明确的 `Alt` + 点击仍可完成并入。
+- **保持原留白并重新贴合边框**：每个接收锁定分组用它自己的留白值，把全部新旧成员的包围盒重新贴合为边框。若新内容仍在原范围内，边框保持原样；若超出，则只按需要向外扩展，成员四周仍回到该分组原本的留白。已有失效引用（例如复制粘贴后仍指向远处旧节点的锁记录）不会参与并入，避免把内容拖进错位边框。
+- **支持节点和整个分组**：选中未锁定分组时，分组本身与随它一起移动的全部成员都会并入；选中已锁定分组时，它保留自己的锁、成员和留白，连同内部成员一起成为目标分组内的嵌套成员。之后用鼠标拖动目标锁定分组，已验证新并入的普通成员、嵌套锁定分组及其内部成员全部同步位移。仅在落点位于目标锁定边框内、且目标本身不是本次移动内容时触发；可同时并入多个相交且有效的锁定分组，不删除移入内容在其他分组中的既有身份。
+- **关闭开关**：仍能正常使用 `Alt` + 点击移动，但只改变位置，不更改任何锁定成员或锁定边框。普通鼠标拖动、原生添加或快捷键对齐仍不会自动并入。需同时开启「Alt + 点击移动节点」与「锁定分组成员」。
+- **演示文件实测**：在演示文件的临时副本中，用真实鼠标选中「但是」，按住 `Alt` 点击「移动前」锁定分组内部。松手后「但是」从 `(-297,383)` 移动到 `(-61,84)`，成为该锁定分组的成员，旧成员「水水水水水水」「顶顶顶顶顶顶顶顶顶顶」全部保留；边框由 `637×339` 自动扩为 `669×344`，四边实测留白均为 `40px`，位置与成员名单写入白板。原生撤销恢复原位、旧边框与旧成员名单；重做完整恢复新位置、新边框与新成员名单。独立测试白板继续验证：移入未锁定的两成员分组后，目标边框由 `800×500` 扩为 `800×586`，成员为原两名加移入的分组及两名子成员，四边仍各留 `40px`；把一个已有独立锁的嵌套分组移入另一锁定分组后，目标由 `700×450` 扩为 `705×450`、留白 `20px` 不变，源分组仍保持自己的锁与 `30px` 留白。再以真实鼠标拖动外层目标，外层边框、原成员、嵌套锁定分组及其成员共六个对象全部同步位移 `(+200,+96)`。关闭新开关后实测同样移动不会再改变目标成员名单与边框。类型检查、lint（0 errors / 0 warnings）与 73 项自动测试通过。
 
 ### 2026-12-29 · v0.30.1
 
@@ -263,7 +272,7 @@ The plugin works locally inside Obsidian. Its settings page supports English and
 - Tidy selected nodes into a grid without changing their sizes. Grid spacing and column count are configurable.
 - Flip the direction of selected edges from the popup menu, context menu, or command palette.
 - Select directly connected nodes, then repeat to expand the selection one layer at a time.
-- Hold `Alt` and click empty canvas space to move selected nodes to that position.
+- Hold `Alt` and click empty canvas space to move selected nodes to that position. With **Settings → Action enhancements → Alt-click into a locked group** enabled (the default), a click whose destination is inside an existing locked group also adopts the moved ordinary nodes, the moved group itself, and every member carried with it into that lock. No unlocking or relocking is needed. The target keeps its own padding and refits its frame around all old and new members. This also works when the moving group is itself locked: it stays locked with its own members and padding inside the destination. Turn the switch off to keep free Alt-click movement without changing any lock. Requires both **Alt-click to move nodes** and **Lock group members**.
 - Select nodes and press `Ctrl+G` or `Cmd+G` to wrap them in a native group and start naming it. Under **Action enhancements → Custom padding for new groups**, enabled by default, you can switch the custom padding on or off and set its value from 0 to 200 px with a slider or by typing a whole number into the box beside it (default 40 px). While enabled, quick grouping and Obsidian’s native context-menu **Create group** action use exactly the same value around the selection’s bounding box, so both routes produce identical group edges and spacing. The switch works independently of the quick-group shortcut: even with the shortcut off, manual group creation still uses the custom padding while the switch is on. Turning custom padding off restores the plugin’s fixed 40 px default for quick grouping and Obsidian’s native padding for manual group creation.
 - Double-click a group’s frame outline to rename it right away, without selecting the group first or hunting for its name text. On a canvas with **Action enhancements → Double-click a group frame to rename** enabled (the default), a double-click on or within roughly 10 px inside or 6 px outside the frame selects the group, opens its native name editor, and selects the existing name so you can type a replacement immediately; press Enter or click elsewhere to save. This works for named and unnamed groups, selected or not. Double-clicking cards inside the group, edges, the group’s own name text, toolbar buttons, or other controls keeps its normal behavior, and read-only canvases are unaffected. The feature only enters the native editor and never moves or resizes a group. Turn the switch off to restore native behavior.
 - New groups start with a completely blank name instead of the native “Untitled group” placeholder. This works for quick grouping and for Obsidian’s native **Create group** action. The blank naming box is focused immediately, so you can type right away; leave it empty and the group stays truly unnamed, with no text shown or saved. One undo removes the whole new group. Enabled by default under **Settings → Community plugins → Tommyuan Canvas Enhancer → Action enhancements → Leave the name of new groups blank**; turn it off to restore the native behavior of filling in and selecting “Untitled group”. Existing group names are never changed.
@@ -272,9 +281,9 @@ The plugin works locally inside Obsidian. Its settings page supports English and
 ### Locking group membership
 
 - Select a group and click the lock button on the canvas toolbar to lock which nodes belong to that group. A small lock badge appears at the group’s top-right corner, and the toolbar button changes to an unlock icon.
-- This locks the **combination**, not positions: individual nodes can still be rearranged. Moving the locked group brings all members captured at lock time along with it, even if one was moved outside the group rectangle.
+- This locks the **combination**, not positions: individual nodes can still be rearranged. Moving the locked group brings all of its current members along with it, including ones adopted later through Alt-click, even if one was moved outside the group rectangle.
 - If groups overlap, a locked group keeps its own members and never pulls in nodes owned by another locked group. Dragging any group respects membership locked on either side, so mixing groups cannot steal protected nodes.
-- Before locking, a group behaves natively and accepts nodes placed inside it. After locking, its membership is fixed: newly placed nodes are not absorbed until you unlock it. Unlocking restores native geometric grouping.
+- Before locking, a group behaves natively and accepts nodes placed inside it. After locking, ordinary drags, native additions, and shortcuts do not change its membership. The only automatic intake is an explicit Alt-click into the locked frame with **Action enhancements → Alt-click into a locked group** enabled (default); locked targets keep their original padding and refit to include the new members, and undo/redo restores both positions and membership. Unlock the group to restore native geometric grouping.
 - Disable or re-enable the feature under **Settings → Community plugins → Tommyuan Canvas Enhancer → Action enhancements → Lock group members**. Existing locks are kept while the feature is disabled and take effect again when re-enabled. Locking is an undoable, persistent change to the canvas.
 
 ### Splitting and merging text nodes

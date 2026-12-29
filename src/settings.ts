@@ -212,6 +212,7 @@ export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   lightGroupLabelBackground: '',
   enableMarqueeSelectEdges: true,
   enableAltClickMove: true,
+  enableAltClickJoinLockedGroup: true,
   enableEnhancedConnectionSnap: true,
   enableCustomColors: true,
   customColors: [...DEFAULT_CUSTOM_COLORS],
@@ -1377,6 +1378,17 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       settings.enableAltClickMove,
       async (value) => {
         settings.enableAltClickMove = value;
+        await save();
+      },
+    );
+
+    addSwitch(
+      actionBodyEl,
+      t.altClickJoinLockedGroup.name,
+      t.altClickJoinLockedGroup.desc,
+      settings.enableAltClickJoinLockedGroup !== false,
+      async (value) => {
+        settings.enableAltClickJoinLockedGroup = value;
         await save();
       },
     );

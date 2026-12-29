@@ -45,6 +45,10 @@ import {
   writeGroupLock,
 } from './group-lock';
 import {
+  AltClickIntakeTarget,
+  planAltClickLockedGroupIntake,
+} from './alt-click-group-intake';
+import {
   MergeMode,
   SplitMode,
   mergeTexts,
@@ -2502,10 +2506,116 @@ export class CanvasManager {
         moved = true;
       }
     }
-    if (moved) {
+    let joined = false;
+    try {
+      // 即使取整后坐标没变（例如节点已位于锁定边框内但还不是成员），这次 Alt+点击仍是明确的并入操作。
+      joined = this.adoptAltClickedIntoLockedGroups(canvas, nodes, pos);
+    } catch (err) {
+      this.reportError(err);
+    }
+    if (moved || joined) {
       if (typeof canvas.requestFrame === 'function') canvas.requestFrame();
       canvas.requestSave();
     }
+  }
+
+  /**
+   * Alt+点击移动完成后，把本次移动的节点、分组及其随行成员并入落点所在的已锁定分组。
+   * 只追加成员并保持原留白重算边框，不修改其他分组的锁记录；随普通拖动新增的节点仍不自动归属。
+   */
+  private adoptAltClickedIntoLockedGroups(
+    canvas: CanvasLike,
+    movedNodes: readonly CanvasNodeLike[],
+    destination: { x: number; y: number },
+  ): boolean {
+    if (this.plugin.settings.enableAltClickJoinLockedGroup === false) return false;
+    if (!this.plugin.settings.enableGroupLock) return false;
+    if (!movedNodes.length) return false;
+
+    const tolerance = 0.001;
+    const targets: AltClickIntakeTarget[] = [];
+    for (const group of canvas.nodes.values()) {
+      if (!isGroupNode(group)) continue;
+      const lock = readGroupLock(group);
+      if (!lock) continue;
+      // 动态锁定边框始终包住现有成员；落在远处的旧引用说明这是失效锁（如复制分组后未重写 ids），
+      // 不把它当作接收新内容的容器，也不趁机改写它的成员。
+      let eligible = true;
+      for (const id of lock.members) {
+        const member = canvas.nodes.get(id);
+        if (!member) continue;
+        if (
+          member.x < group.x - tolerance ||
+          member.y < group.y - tolerance ||
+          member.x + member.width > group.x + group.width + tolerance ||
+          member.y + member.height > group.y + group.height + tolerance
+        ) {
+          eligible = false;
+          break;
+        }
+      }
+      targets.push({
+        id: group.id,
+        x: group.x,
+        y: group.y,
+        width: group.width,
+        height: group.height,
+        lock,
+        eligible,
+      });
+    }
+
+    const plans = planAltClickLockedGroupIntake(
+      targets,
+      destination,
+      movedNodes.map((node) => node.id),
+    );
+    let changed = false;
+    for (const plan of plans) {
+      const group = canvas.nodes.get(plan.targetId);
+      if (!group || !isGroupNode(group)) continue;
+      const previousLock = readGroupLock(group);
+      if (!previousLock) continue;
+      const existingMembers: CanvasNodeLike[] = [];
+      for (const id of previousLock.members) {
+        const member = canvas.nodes.get(id);
+        if (member) existingMembers.push(member);
+      }
+      const padding = this.resolveGroupLockPadding(group, previousLock, existingMembers);
+      writeGroupLock(group, plan.memberIds, padding);
+      this.groupLockPaddings.set(group, padding);
+
+      const members: CanvasNodeLike[] = [];
+      for (const id of plan.memberIds) {
+        const member = canvas.nodes.get(id);
+        if (member) members.push(member);
+      }
+      const bounds = lockedGroupBoundsForMembers(members, padding);
+      if (!bounds) continue;
+      const geometryChanged =
+        group.x !== bounds.x ||
+        group.y !== bounds.y ||
+        group.width !== bounds.width ||
+        group.height !== bounds.height;
+      if (geometryChanged) {
+        group.x = bounds.x;
+        group.y = bounds.y;
+        group.width = bounds.width;
+        group.height = bounds.height;
+        if (typeof canvas.markMoved === 'function') {
+          canvas.markMoved(group);
+        } else {
+          group.render?.();
+          canvas.requestFrame?.();
+        }
+      }
+      // 成员列表写在 unknownData 里，需要标脏才会随本次 Alt+点击一起保存并进入历史记录。
+      canvas.markDirty?.(group);
+      changed = true;
+      // 若这个锁定分组本身还是更外层锁定分组的成员，外层边框也按同一份留白继续包住它。
+      this.syncLockedGroupsContaining(canvas, group, new Set<string>());
+    }
+    return changed;
   }
 
   private maybeInheritEdgeColor(canvas: CanvasLike, edge: CanvasEdgeLike): void {

@@ -200,6 +200,8 @@ export interface CanvasEnhancerSettings {
   enableMarqueeSelectEdges: boolean;
   /** 选中节点后按住 Alt 点击画布空白处，将所选节点移动到点击位置 */
   enableAltClickMove: boolean;
+  /** Alt+点击移动时，把移入落点所在已锁定分组的节点、分组及随行成员并入该锁定分组（默认 true） */
+  enableAltClickJoinLockedGroup: boolean;
   /** 从节点拖出连线或拖动已有连线端点时，扩大目标节点的吸附范围 */
   enableEnhancedConnectionSnap: boolean;
   /** 在划布原生颜色面板中追加自定义颜色 */
