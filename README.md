@@ -4,7 +4,7 @@
 
 作者：Tommyuan
 
-当前版本：**v0.26.0**（最低 Obsidian 1.16.2）
+当前版本：**v0.27.0**（最低 Obsidian 1.16.2）
 
 **Tommyuan Canvas Enhancer** 是一个增强 Obsidian 原生白板的插件，所有处理都在本地完成。插件设置页面支持简体中文和英文：默认跟随 Obsidian 的界面语言，也可在设置页最顶部的「界面语言」中手动切换；其余操作界面目前仍为简体中文。
 
@@ -30,7 +30,7 @@
 - **白板内精确搜索**：在白板中按 `Ctrl+F` / `Cmd+F` 打开，默认按字面量匹配并统计数量，支持区分大小写、全词和正则表达式；可搜索卡片文字、Markdown 正文、连线标签、分组标签与链接，并在小地图和画布上标记命中位置。
 - **超清 PNG 导出（自动分幅，无范围上限）**：选区放得进单张 PNG 时，在安全画布预算内自动追求最高清晰度，最高 **400%** 原生渲染；选区超大时不再报「所选范围太大」，也不再为了塞进一张图而把整板压成模糊缩略图，而是自动输出 **1 张完整全景总览 + 多张按内容自适应分幅的超清细节图**。每幅细节默认会尽量采用 150%–200%（至少原生 100%），只包围自己的内容，不浪费大片空白像素，也不会把卡片从中间切开。可在设置中固定 100%–400% 的导出倍率，进度提示可随时取消并清理半成品。支持指定仓库内保存文件夹及带日期、时间、白板名称占位符的文件名；单张同名自动编号，分幅保存在新建的专属子文件夹，均不覆盖旧图。
 - **框选连线（批量改色 / 删除）**：在空白处按住鼠标拖出选框时，除了原生节点，边框碰到或框住的可见连线也会被选中，不必再一根一根点击。按实际可见几何判断：弯曲连线用真实曲线而非外接矩形，波浪样式用可见波形，按实际线宽容错，并包含箭头与标签；Shift 框选沿用原生切换规则。选中后可像原生多选一样用浮动工具栏一次性改颜色或按 Delete 删除。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强 → 框选时同时选中碰到的连线** 中关闭。
-- **自定义对齐快捷键**：可自行设置按键序列，快速执行对齐、排列、分布和拉伸。
+- **自定义对齐快捷键**：可自行设置按键序列，快速执行对齐、排列、分布和拉伸。新增「优化分组对齐」开关（默认开启）：对齐、分布或排列时把所选分组作为一个整体，移动分组边框的同时内部全部成员跟随同一位移，锁定分组继续保持原有留白，避免「节点与分组」或「分组与分组」对不齐；关闭可恢复原有逐元素移动行为。
 - **插件工具栏按钮排序**：设置页顶部「界面语言」下方新增排序界面，可拖动行左侧手柄或点击上下箭头，仅调整本插件追加的按钮顺序，默认依次为「锁定／解锁分组、增强样式、翻转边方向、拆分节点、合并节点、高清导出 PNG」。顺序自动保存，重开或重载后仍保留，也可一键恢复默认；按钮仍按当前选择与功能开关自动显示或隐藏，Obsidian 原生按钮的位置和顺序完全不变。
 - **锁定分组成员（分组边框实时跟随）**：选中分组后点击工具栏锁按钮，分组右上角会出现锁角标，按钮变为解锁图标。锁定后仍可自由选择并移动、缩放组内任意成员；分组边框会跟随全部锁定成员的当前范围实时变化，向外拖时边框立即扩大，向内收时同步收紧，始终保留锁定时四周的留白并把每个成员包含在内，不会等到松手才更新。移动整个分组时锁定成员仍一起随行，不会被重叠分组误拉走；新增节点不会自动纳入，解锁即恢复原生按位置包含。旧版只有成员列表的锁记录无需重新锁定，会自动按当前分组几何推导并保留留白。支持直接框选或按住 Shift 多选一个／多个分组（即使同时选中组内节点或连线）后批量操作：只要选中的分组里还有未锁的，就只锁定未锁分组、已锁分组保持原样；全部已锁时一次全部解锁。多个分组无论嵌套或部分重叠都全部参与，各自独立记录自己的成员并分别跟随。可在 **设置 → 第三方插件 → Tommyuan Canvas Enhancer → 操作增强 → 锁定分组成员** 中启用或停用；停用不会删除已有锁数据。锁定、解锁与成员移动支持原生撤销 / 重做并随白板保存。
 - **拆分节点**：选中单个原生文本卡片，点击浮动工具栏的拆分图标，在弹出的小面板中选择以每行、以空行或以独立成行的分隔符（`---`）拆分。不会创建分组；拆分结果在原位置下方依次排列，每个节点的宽度不小于新建文本节点的默认宽度（250 px），高度自动适应内容。
@@ -44,6 +44,12 @@
 ## 更新日志
 
 这里按本地发布日期记录每个日期新增的功能。
+
+### 2026-12-29 · v0.27.0
+
+- **新功能：优化分组对齐（开关）**：位于 **设置 → 对齐快捷键 → 优化分组对齐**，默认开启。对齐、分布或按行／列／网格排列所选内容时，每个分组（无论是否锁定）都作为一个整体参与计算：分组的边框位置和尺寸就是对齐基准，移动边框时其内部全部成员同步平移相同整数距离，保持组内布局和锁定分组原有留白不变。解决只移动分组外框、成员留在原地，随后锁定边框回弹或脱离成员而造成的对不齐。
+- **适用场景**：支持「普通节点 + 分组」「分组 + 分组」，也支持同时选中分组及其成员或嵌套分组；已被外层分组带着移动的成员不会重复移动。左／右／上／下对齐、水平／垂直居中、横向／纵向分布、按行／按列／网格排列均生效；拉伸对齐保持原有行为。关闭开关即恢复旧的逐元素移动行为，整次对齐仍可用一步原生撤销／重做恢复。
+- **验证**：类型检查、lint（0 errors / 0 warnings）与 57 项自动测试通过；在 Obsidian 1.16.2 的独立临时白板中实测演示用的锁定分组 + 圆形节点右对齐（分组边框与节点右缘同为 790，四个成员同步 +325 且留白仍为 35）、垂直居中与一步撤销／重做；实测两个分组一锁一未锁时的右对齐、左对齐、底端对齐，以及关闭开关后恢复仅移动外框的旧行为。测试白板已清理，运行无报错。
 
 ### 2026-12-29 · v0.26.0
 
@@ -290,6 +296,7 @@ The plugin works locally inside Obsidian. Its settings page supports English and
 ### Custom alignment shortcuts
 
 - Assign your own key sequences to alignment, arrangement, distribution, and stretching actions for selected nodes.
+- **Optimize group alignment** (on by default under **Settings → Alignment shortcuts → Optimize group alignment**): when aligning, distributing, or arranging a selection that includes groups, each group is treated as one rigid unit. Its frame and every contained member move by the same integer offset, so the internal layout and any locked-group padding stay unchanged. This fixes misalignment when aligning a node with a group or two groups with each other. Nested selected groups and selected members already carried by an outer group are not moved twice. Movement actions (including distribution and row/column/grid arrangement) are covered; stretch actions are unchanged. Turn the switch off to restore the previous per-element movement.
 - Each feature has its own toggle in the plugin settings, so you can keep only the tools you want. In particular, quick grouping can be disabled to restore Obsidian's normal `Ctrl+G` behavior inside a canvas.
 
 ### Settings language

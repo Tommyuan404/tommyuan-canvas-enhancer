@@ -1975,7 +1975,9 @@ export class CanvasManager {
 
   private runAlignShortcut(canvas: CanvasLike, action: AlignActionId): void {
     try {
-      const result = executeAlignAction(canvas, action);
+      const result = executeAlignAction(canvas, action, {
+        groupAware: this.plugin.settings.enableGroupAwareAlign !== false,
+      });
       if (!result.ok && result.reason) new Notice(result.reason);
     } catch (err) {
       this.reportError(err);

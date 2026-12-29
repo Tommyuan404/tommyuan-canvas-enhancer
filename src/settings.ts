@@ -216,6 +216,7 @@ export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   enableCustomColors: true,
   customColors: [...DEFAULT_CUSTOM_COLORS],
   enableAlignShortcuts: true,
+  enableGroupAwareAlign: true,
   alignShortcuts: { ...DEFAULT_ALIGN_SHORTCUTS },
 };
 
@@ -1932,6 +1933,17 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       settings.enableAlignShortcuts,
       async (value) => {
         settings.enableAlignShortcuts = value;
+        await save();
+      },
+    );
+
+    addSwitch(
+      alignBodyEl,
+      t.alignmentShortcuts.groupAware.name,
+      t.alignmentShortcuts.groupAware.desc,
+      settings.enableGroupAwareAlign !== false,
+      async (value) => {
+        settings.enableGroupAwareAlign = value;
         await save();
       },
     );

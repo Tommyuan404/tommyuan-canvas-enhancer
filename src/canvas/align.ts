@@ -89,6 +89,8 @@ function bboxOfNodes(nodes: CanvasNodeLike[]): BBox {
 interface AlignContext {
   nodes: CanvasNodeLike[];
   bbox: BBox;
+  /** 是否有且仅选中了一个分组；此时 nodes 是待对齐的组内成员，而不是一次多选。 */
+  insideSingleGroup?: boolean;
 }
 
 function getAlignContext(canvas: CanvasLike): AlignContext | null {
@@ -115,6 +117,7 @@ function getAlignContext(canvas: CanvasLike): AlignContext | null {
     if (targets.length >= 1) {
       return {
         nodes: targets,
+        insideSingleGroup: true,
         bbox: {
           minX: gbox.minX + 20,
           minY: gbox.minY + 20,
@@ -136,6 +139,101 @@ function moveNode(node: CanvasNodeLike, x: number, y: number): boolean {
   if (node.x === nx && node.y === ny) return false;
   node.moveTo({ x: nx, y: ny });
   return true;
+}
+
+export interface AlignOptions {
+  /**
+   * 分组整体对齐：多选中包含分组时，把分组与其内部成员当作一个整体平移，
+   * 分组的边框位置和尺寸参与对齐计算。关闭时保持原有逐元素行为。
+   */
+  groupAware?: boolean;
+}
+
+interface AlignUnit {
+  node: CanvasNodeLike;
+  /** 随该分组一起平移的成员（不含分组自身）；普通节点的成员数组为空。 */
+  members: CanvasNodeLike[];
+}
+
+function nodeArea(node: CanvasNodeLike): number {
+  const width = Number.isFinite(node.width) ? Math.max(0, node.width) : 0;
+  const height = Number.isFinite(node.height) ? Math.max(0, node.height) : 0;
+  return width * height;
+}
+
+/** 读取分组当前包含的可移动节点；锁定分组的成员由插件包装后的 getContainingNodes 提供。 */
+function collectGroupMembers(canvas: CanvasLike, group: CanvasNodeLike): CanvasNodeLike[] {
+  if (typeof canvas.getContainingNodes !== 'function') return [];
+  const bbox = group.getBBox?.() ?? {
+    minX: group.x,
+    minY: group.y,
+    maxX: group.x + group.width,
+    maxY: group.y + group.height,
+  };
+  let contained: CanvasNodeLike[] = [];
+  try {
+    contained = canvas.getContainingNodes(bbox) ?? [];
+  } catch {
+    return [];
+  }
+  const seen = new Set<string>([group.id]);
+  const members: CanvasNodeLike[] = [];
+  for (const node of contained) {
+    if (!node || seen.has(node.id)) continue;
+    if (canvas.nodes.get(node.id) !== node || !isNode(node)) continue;
+    seen.add(node.id);
+    members.push(node);
+  }
+  return members;
+}
+
+/**
+ * 把选择拆成互相独立的对齐单元。开启分组整体对齐时：
+ * - 每个选中的分组是一个整体，包含其当前全部内部成员（锁定分组严格按锁记录）；
+ * - 已随外层分组移动的嵌套分组或组内节点不再单独处理，避免同一节点被移动两次。
+ */
+function buildAlignUnits(
+  canvas: CanvasLike,
+  selected: CanvasNodeLike[],
+  groupAware: boolean,
+): AlignUnit[] {
+  if (!groupAware) return selected.map((node) => ({ node, members: [] }));
+  // 面积大的容器先处理：嵌套时外层分组拥有内部成员；同面积保持原选择顺序。
+  const ordered = [...selected].sort((a, b) => nodeArea(b) - nodeArea(a));
+  const claimed = new Set<string>();
+  const units: AlignUnit[] = [];
+  for (const node of ordered) {
+    if (claimed.has(node.id)) continue;
+    const members = isGroupNode(node)
+      ? collectGroupMembers(canvas, node).filter((member) => !claimed.has(member.id))
+      : [];
+    units.push({ node, members });
+    claimed.add(node.id);
+    for (const member of members) claimed.add(member.id);
+  }
+  return units;
+}
+
+/** 把一个对齐单元整体平移整数像素，返回是否有任意节点实际移动。 */
+function moveUnitBy(unit: AlignUnit, dx: number, dy: number): boolean {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return false;
+  if (dx === 0 && dy === 0) return false;
+  let changed = false;
+  // 先移动分组边框，再移动成员；锁定分组会随成员移动自动重新贴合，最终保持原有留白。
+  if (moveNode(unit.node, unit.node.x + dx, unit.node.y + dy)) changed = true;
+  for (const member of unit.members) {
+    if (moveNode(member, member.x + dx, member.y + dy)) changed = true;
+  }
+  return changed;
+}
+
+/** 将单元锚点（分组为边框，普通节点为自身）移到目标位置，成员按同一整数位移跟随。 */
+function moveUnitTo(unit: AlignUnit, targetX: number, targetY: number): boolean {
+  return moveUnitBy(
+    unit,
+    Math.round(targetX - unit.node.x),
+    Math.round(targetY - unit.node.y),
+  );
 }
 
 function resizeNode(
@@ -185,61 +283,79 @@ function groupRows(nodes: CanvasNodeLike[]): CanvasNodeLike[][] {
   return rows;
 }
 
-export function executeAlignAction(canvas: CanvasLike, action: AlignActionId): AlignResult {
+export function executeAlignAction(
+  canvas: CanvasLike,
+  action: AlignActionId,
+  options: AlignOptions = {},
+): AlignResult {
   if (canvas.readonly) return { ok: false, reason: '白板处于只读模式，无法对齐节点' };
   const context = getAlignContext(canvas);
   if (!context) return { ok: false, reason: '请先选择至少两个节点' };
   const { nodes, bbox } = context;
   if (nodes.length < 1) return { ok: false, reason: '请先选择至少两个节点' };
+  const groupAware = options.groupAware === true && context.insideSingleGroup !== true;
+  const units = buildAlignUnits(canvas, nodes, groupAware);
 
   let changed = false;
 
   switch (action) {
     case 'left':
-      for (const n of nodes) changed = moveNode(n, bbox.minX, n.y) || changed;
+      for (const unit of units) changed = moveUnitTo(unit, bbox.minX, unit.node.y) || changed;
       break;
     case 'right':
-      for (const n of nodes) changed = moveNode(n, bbox.maxX - n.width, n.y) || changed;
+      for (const unit of units) {
+        changed = moveUnitTo(unit, bbox.maxX - unit.node.width, unit.node.y) || changed;
+      }
       break;
     case 'verticalCenter':
       // 垂直居中：各节点的水平中心落在同一条垂直线上，只移动 X。
-      for (const n of nodes) {
-        changed = moveNode(n, (bbox.minX + bbox.maxX - n.width) / 2, n.y) || changed;
+      for (const unit of units) {
+        const targetX = (bbox.minX + bbox.maxX - unit.node.width) / 2;
+        changed = moveUnitTo(unit, targetX, unit.node.y) || changed;
       }
       break;
     case 'top':
-      for (const n of nodes) changed = moveNode(n, n.x, bbox.minY) || changed;
+      for (const unit of units) changed = moveUnitTo(unit, unit.node.x, bbox.minY) || changed;
       break;
     case 'bottom':
-      for (const n of nodes) changed = moveNode(n, n.x, bbox.maxY - n.height) || changed;
+      for (const unit of units) {
+        changed = moveUnitTo(unit, unit.node.x, bbox.maxY - unit.node.height) || changed;
+      }
       break;
     case 'horizontalCenter':
       // 水平居中：各节点的垂直中心落在同一条水平线上，只移动 Y。
-      for (const n of nodes) {
-        changed = moveNode(n, n.x, (bbox.minY + bbox.maxY - n.height) / 2) || changed;
+      for (const unit of units) {
+        const targetY = (bbox.minY + bbox.maxY - unit.node.height) / 2;
+        changed = moveUnitTo(unit, unit.node.x, targetY) || changed;
       }
       break;
     case 'distributeHorizontal': {
-      if (nodes.length <= 1) break;
-      const list = [...nodes].sort((a, b) => (a.x !== b.x ? a.x - b.x : a.y - b.y));
-      const totalWidth = list.reduce((sum, n) => sum + n.width, 0);
+      if (units.length <= 1) break;
+      const list = [...units].sort((a, b) =>
+        a.node.x !== b.node.x ? a.node.x - b.node.x : a.node.y - b.node.y,
+      );
+      const totalWidth = list.reduce((sum, unit) => sum + unit.node.width, 0);
       const gap = (bbox.maxX - bbox.minX - totalWidth) / (list.length - 1);
       for (let i = 1; i < list.length - 1; i++) {
         const prev = list[i - 1];
         const cur = list[i];
-        changed = moveNode(cur, prev.x + prev.width + gap, cur.y) || changed;
+        const targetX = prev.node.x + prev.node.width + gap;
+        changed = moveUnitTo(cur, targetX, cur.node.y) || changed;
       }
       break;
     }
     case 'distributeVertical': {
-      if (nodes.length <= 1) break;
-      const list = [...nodes].sort((a, b) => (a.y !== b.y ? a.y - b.y : a.x - b.x));
-      const totalHeight = list.reduce((sum, n) => sum + n.height, 0);
+      if (units.length <= 1) break;
+      const list = [...units].sort((a, b) =>
+        a.node.y !== b.node.y ? a.node.y - b.node.y : a.node.x - b.node.x,
+      );
+      const totalHeight = list.reduce((sum, unit) => sum + unit.node.height, 0);
       const gap = (bbox.maxY - bbox.minY - totalHeight) / (list.length - 1);
       for (let i = 1; i < list.length - 1; i++) {
         const prev = list[i - 1];
         const cur = list[i];
-        changed = moveNode(cur, cur.x, prev.y + prev.height + gap) || changed;
+        const targetY = prev.node.y + prev.node.height + gap;
+        changed = moveUnitTo(cur, cur.node.x, targetY) || changed;
       }
       break;
     }
@@ -260,36 +376,40 @@ export function executeAlignAction(canvas: CanvasLike, action: AlignActionId): A
     case 'arrangeHorizontal':
     case 'arrangeVertical':
     case 'arrangeGrid': {
-      if (nodes.length <= 1) break;
-      const rows = groupRows(nodes);
+      if (units.length <= 1) break;
+      const unitByNode = new Map(units.map((unit) => [unit.node, unit]));
+      const rows = groupRows(units.map((unit) => unit.node)).map((row) =>
+        row.map((node) => unitByNode.get(node) as AlignUnit),
+      );
       const flat = rows.flat();
-    const spacingRaw = canvas.gridSpacing;
+      const spacingRaw = canvas.gridSpacing;
       const spacing =
         typeof spacingRaw === 'number' && spacingRaw > 0 ? spacingRaw : 20;
       if (action === 'arrangeHorizontal') {
         let prev = flat[0];
         for (let i = 1; i < flat.length; i++) {
           const cur = flat[i];
-          changed = moveNode(cur, prev.x + prev.width + spacing, prev.y) || changed;
+          changed =
+            moveUnitTo(cur, prev.node.x + prev.node.width + spacing, prev.node.y) || changed;
           prev = cur;
         }
       } else if (action === 'arrangeVertical') {
         let prev = flat[0];
         for (let i = 1; i < flat.length; i++) {
           const cur = flat[i];
-          changed = moveNode(cur, prev.x, prev.y + prev.height + spacing) || changed;
+          changed = moveUnitTo(cur, prev.node.x, prev.node.y + prev.node.height + spacing) || changed;
           prev = cur;
         }
       } else {
         let y = bbox.minY;
         for (const row of rows) {
-          changed = moveNode(row[0], bbox.minX, y) || changed;
-          let rowHeight = row[0].height;
+          changed = moveUnitTo(row[0], bbox.minX, y) || changed;
+          let rowHeight = row[0].node.height;
           for (let i = 1; i < row.length; i++) {
             const prev = row[i - 1];
             const cur = row[i];
-            changed = moveNode(cur, prev.x + prev.width + spacing, y) || changed;
-            rowHeight = Math.max(rowHeight, cur.height);
+            changed = moveUnitTo(cur, prev.node.x + prev.node.width + spacing, y) || changed;
+            rowHeight = Math.max(rowHeight, cur.node.height);
           }
           y += rowHeight + spacing;
         }

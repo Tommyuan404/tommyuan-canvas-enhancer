@@ -208,6 +208,8 @@ export interface CanvasEnhancerSettings {
   customColors: string[];
   /** 启用节点对齐快捷键 */
   enableAlignShortcuts: boolean;
+  /** 优化分组对齐：多选中含分组时把分组边框与内部全部成员作为一个整体平移；关闭恢复旧行为（默认开启） */
+  enableGroupAwareAlign: boolean;
   /** 对齐动作 → 按键序列（例如 44 表示连续按两次 4） */
   alignShortcuts: Record<AlignActionId, string>;
 }

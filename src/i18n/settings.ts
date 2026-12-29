@@ -141,6 +141,7 @@ export interface SettingsText {
   alignmentShortcuts: {
     heading: string;
     enable: SettingCopy;
+    groupAware: SettingCopy;
     tip: string;
     unset: string;
     actions: Record<AlignActionId, string>;
@@ -531,6 +532,10 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
         name: '启用对齐快捷键',
         desc: '选中节点后，用自定义按键快速对齐、排列、分布或拉伸。',
       },
+      groupAware: {
+        name: '优化分组对齐',
+        desc: '对齐、分布或按行／列／网格排列时，把所选分组（包括已锁定成员的分组）当作一个整体：移动分组边框的同时，内部全部成员跟随同样的位移，保持组内布局与锁定留白不变，避免分组与节点、分组与分组对不齐。关闭后恢复原有逐元素移动行为；仅影响移动类操作，不改变拉伸对齐。',
+      },
       tip: '每个操作可填按键序列：例如 44 表示 1 秒内连按两次 4，q 表示按一次 q；留空表示不设置。输入文字或打开弹窗时不触发。',
       unset: '未设置',
       actions: {
@@ -915,6 +920,10 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
       enable: {
         name: 'Enable alignment shortcuts',
         desc: 'Use custom key sequences to align, arrange, distribute, or stretch selected nodes.',
+      },
+      groupAware: {
+        name: 'Optimize group alignment',
+        desc: 'When aligning, distributing, or arranging in rows, columns, or a grid, treat each selected group (including groups with locked membership) as one rigid unit: its frame and every contained member move by the same offset, preserving internal layout and lock padding. This prevents nodes misaligning with groups or groups misaligning with each other. Turn off to restore the previous per-element movement. Only movement actions are affected; stretch actions are unchanged.',
       },
       tip: 'Enter a key sequence per action: 44 means press 4 twice within one second, and q means press q once. Blank means no shortcut. Typing in inputs or open dialogs suppresses shortcuts.',
       unset: 'Not set',
