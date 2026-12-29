@@ -2544,7 +2544,14 @@
 
 .ce-drag-align-guide {
   position: absolute;
+  background: var(--color-accent);
+  opacity: 0.6;
+}
+
+/* 中心线（水平居中／垂直居中的正中央对齐）保持插件当前更深的强调色。 */
+.ce-drag-align-guide.is-center {
   background: #a855f7;
+  opacity: 1;
   box-shadow: 0 0 0 0.5px rgba(168, 85, 247, 0.25);
 }
 

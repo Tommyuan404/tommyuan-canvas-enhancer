@@ -18,12 +18,16 @@ export interface DragSnapResult {
   /** 命中的对齐参考线（世界坐标）；未吸附该轴时为 undefined。 */
   guideX?: number;
   guideY?: number;
+  /** 命中的是中心线还是边缘线：中心线使用当前强调色深度，边缘线沿用原生画布吸附线的颜色深度。 */
+  guideXKind?: 'center' | 'edge';
+  guideYKind?: 'center' | 'edge';
 }
 
 interface AxisSnap {
   delta: number;
   line: number;
   score: number;
+  kind: 'center' | 'edge';
 }
 
 function axisLines(rect: SnapRect, axis: 'x' | 'y'): [number, number, number] {
@@ -47,13 +51,14 @@ function bestAxisSnap(
       const delta = targetLines[lineIndex] - movingLines[lineIndex];
       const distance = Math.abs(delta);
       if (distance > threshold + 0.0001) continue;
+      const kind: 'center' | 'edge' = lineIndex === 1 ? 'center' : 'edge';
       let score = distance;
       if (candidate.ancestor) {
         // 外层分组边框优先于普通邻近节点；中心线比边缘线更符合“在组内居中”的意图。
-        score -= threshold * (lineIndex === 1 ? 0.4 : 0.15);
+        score -= threshold * (kind === 'center' ? 0.4 : 0.15);
       }
       if (!best || score < best.score) {
-        best = { delta, line: targetLines[lineIndex], score };
+        best = { delta, line: targetLines[lineIndex], score, kind };
       }
     }
   }
@@ -80,5 +85,7 @@ export function resolveDragAlignmentSnap(
     dy: snapY ? Math.round(snapY.delta) : 0,
     guideX: snapX ? snapX.line : undefined,
     guideY: snapY ? snapY.line : undefined,
+    guideXKind: snapX?.kind,
+    guideYKind: snapY?.kind,
   };
 }

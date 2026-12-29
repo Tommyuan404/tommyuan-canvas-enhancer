@@ -1955,7 +1955,9 @@ export class CanvasManager {
     canvas: CanvasLike,
     state: CanvasState,
     guideX?: number,
+    guideXKind: 'center' | 'edge' = 'edge',
     guideY?: number,
+    guideYKind: 'center' | 'edge' = 'edge',
   ): void {
     if (guideX === undefined && guideY === undefined) {
       this.hideDragAlignGuides(state);
@@ -1977,13 +1979,19 @@ export class CanvasManager {
     const width = canvas.wrapperEl.clientWidth;
     const height = canvas.wrapperEl.clientHeight;
     if (guideX !== undefined) {
-      const line = layer.createDiv({ cls: 'ce-drag-align-guide ce-drag-align-guide-x' });
+      const tone = guideXKind === 'center' ? 'is-center' : 'is-edge';
+      const line = layer.createDiv({
+        cls: `ce-drag-align-guide ce-drag-align-guide-x ${tone}`,
+      });
       line.setCssProps({
         left: `${Math.round(width / 2 + (guideX - centerX) * scale)}px`,
       });
     }
     if (guideY !== undefined) {
-      const line = layer.createDiv({ cls: 'ce-drag-align-guide ce-drag-align-guide-y' });
+      const tone = guideYKind === 'center' ? 'is-center' : 'is-edge';
+      const line = layer.createDiv({
+        cls: `ce-drag-align-guide ce-drag-align-guide-y ${tone}`,
+      });
       line.setCssProps({
         top: `${Math.round(height / 2 + (guideY - centerY) * scale)}px`,
       });
@@ -2090,7 +2098,14 @@ export class CanvasManager {
         : Math.pow(2, typeof canvas.zoom === 'number' ? canvas.zoom : 0);
     const snap = resolveDragAlignmentSnap(raw, candidates, DRAG_ALIGN_SNAP_SCREEN_PX / scale);
     session.offset = { dx: snap.dx, dy: snap.dy };
-    this.updateDragAlignGuides(canvas, state, snap.guideX, snap.guideY);
+    this.updateDragAlignGuides(
+      canvas,
+      state,
+      snap.guideX,
+      snap.guideXKind,
+      snap.guideY,
+      snap.guideYKind,
+    );
     if (snap.dx === 0 && snap.dy === 0) return rect;
     return { ...rect, x: rect.x + snap.dx, y: rect.y + snap.dy };
   }

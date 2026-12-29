@@ -531,7 +531,7 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
       heading: '对齐快捷键',
       dragSnap: {
         name: '鼠标拖动时智能吸附对齐',
-        desc: '用鼠标拖动节点或分组时，自动吸附到附近其他节点、分组边框（包括所在的外层分组）的左／中／右、上／中／下对齐参考线，并显示紫色参考线提示；松手后保持对齐位置。组内元素优先吸附外层分组边框中心，拖动分组时内部成员保持整体随行与锁定留白。只影响鼠标拖动，不需要点击对齐快捷键；关闭后恢复完全自由拖动。',
+        desc: '用鼠标拖动节点或分组时，自动吸附到附近其他节点、分组边框（包括所在的外层分组）的左／中／右、上／中／下对齐参考线；松手后保持对齐位置。命中正中央的中心线时显示当前较深的紫色强调线，其余边缘对齐线沿用原生 Obsidian 白板吸附线的颜色和透明度。组内元素优先吸附外层分组边框中心，拖动分组时内部成员保持整体随行与锁定留白。只影响鼠标拖动，不需要点击对齐快捷键；关闭后恢复完全自由拖动。',
       },
       enable: {
         name: '启用对齐快捷键',
@@ -924,7 +924,7 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
       heading: 'Alignment shortcuts',
       dragSnap: {
         name: 'Smart alignment snapping while dragging',
-        desc: 'When you drag a node or group with the mouse, it automatically snaps to nearby left/center/right and top/middle/bottom alignment guides of other nodes and group frames (including the enclosing outer group), with a purple guide showing the match. The snapped position is kept when released. Items inside a group prefer the center of their outer group frame, and dragging a group keeps its members and lock padding together. This works directly during mouse drag and does not require alignment shortcuts; turn it off for completely free dragging.',
+        desc: 'When you drag a node or group with the mouse, it automatically snaps to nearby left/center/right and top/middle/bottom alignment guides of other nodes and group frames (including the enclosing outer group). The snapped position is kept when released. A center-line match (horizontal or vertical centering) uses the current deeper purple emphasis; edge alignment guides keep the color and opacity of Obsidian Canvas native snap guides. Items inside a group prefer the center of their outer group frame, and dragging a group keeps its members and lock padding together. This works directly during mouse drag and does not require alignment shortcuts; turn it off for completely free dragging.',
       },
       enable: {
         name: 'Enable alignment shortcuts',

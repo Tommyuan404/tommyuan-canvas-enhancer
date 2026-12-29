@@ -31,6 +31,8 @@ test('dragging inside an outer group snaps both center axes to the outer frame',
   assert.equal(snap.dy, -5);
   assert.equal(snap.guideX, -160);
   assert.equal(snap.guideY, 590);
+  assert.equal(snap.guideXKind, 'center');
+  assert.equal(snap.guideYKind, 'center');
   assert.equal(moving.x + snap.dx + moving.width / 2, -160);
   assert.equal(moving.y + snap.dy + moving.height / 2, 590);
 });
@@ -43,6 +45,7 @@ test('the enclosing group center is preferred over a slightly closer unrelated l
   const snap = M.resolveDragAlignmentSnap(moving, [unrelated, outer], 10);
   assert.equal(snap.dx, 3);
   assert.equal(snap.guideX, 0);
+  assert.equal(snap.guideXKind, 'center');
 });
 
 test('edges snap to matching edges of nearby nodes and ignore lines outside the threshold', () => {
@@ -52,7 +55,9 @@ test('edges snap to matching edges of nearby nodes and ignore lines outside the 
   assert.equal(snap.dx, 17);
   assert.equal(snap.dy, 0);
   assert.equal(snap.guideX, 100);
+  assert.equal(snap.guideXKind, 'edge');
   assert.equal(snap.guideY, undefined);
+  assert.equal(snap.guideYKind, undefined);
   assert.equal(moving.x + snap.dx, target.x);
 
   const far = M.resolveDragAlignmentSnap({ ...moving, x: -500, y: 870 }, [target], 20);
@@ -71,4 +76,6 @@ test('x and y axes can snap independently to different objects', () => {
   assert.equal(snap.dy, -3);
   assert.equal(snap.guideX, 0);
   assert.equal(snap.guideY, 0);
+  assert.equal(snap.guideXKind, 'edge');
+  assert.equal(snap.guideYKind, 'edge');
 });
