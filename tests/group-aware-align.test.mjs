@@ -140,7 +140,7 @@ test('turning group-aware alignment off restores the previous frame-only behavio
 
 test('node and group center alignment keeps the group rigid and makes centers exactly equal', () => {
   const { canvas, group, red, blue, purple, green, circle } = demoGroupAndCircle();
-  M.executeAlignAction(canvas, 'verticalCenter', { groupAware: true });
+  M.executeAlignAction(canvas, 'horizontalCenter', { groupAware: true });
   assert.equal(red.x, -106);
   assert.equal(blue.x - red.x, 449);
   assert.equal(purple.x - red.x, 449);
@@ -153,17 +153,17 @@ test('node and group center alignment keeps the group rigid and makes centers ex
   assert.equal(groupCenter, circleCenter);
   assert.equal(circle.y, 440);
 
-  // 水平居中：分组边框保持不动，圆形节点允许半像素坐标，竖向中心与奇数高度的边框完全重合。
-  const horizontal = demoGroupAndCircle();
-  M.executeAlignAction(horizontal.canvas, 'horizontalCenter', { groupAware: true });
-  assert.deepEqual(rect(horizontal.group), { x: -304, y: 266, width: 769, height: 589 });
-  assert.deepEqual(rect(horizontal.circle), { x: 540, y: 435.5, width: 250, height: 250 });
+  // 垂直居中（上下）：分组边框保持不动，圆形节点允许半像素坐标，竖向中心与奇数高度的边框完全重合。
+  const vertical = demoGroupAndCircle();
+  M.executeAlignAction(vertical.canvas, 'verticalCenter', { groupAware: true });
+  assert.deepEqual(rect(vertical.group), { x: -304, y: 266, width: 769, height: 589 });
+  assert.deepEqual(rect(vertical.circle), { x: 540, y: 435.5, width: 250, height: 250 });
   assert.deepEqual(
-    [horizontal.red.y, horizontal.blue.y, horizontal.purple.y, horizontal.green.y],
+    [vertical.red.y, vertical.blue.y, vertical.purple.y, vertical.green.y],
     [301, 301, 420, 760],
   );
-  const groupCenterY = horizontal.group.y + horizontal.group.height / 2;
-  const circleCenterY = horizontal.circle.y + horizontal.circle.height / 2;
+  const groupCenterY = vertical.group.y + vertical.group.height / 2;
+  const circleCenterY = vertical.circle.y + vertical.circle.height / 2;
   assert.equal(groupCenterY, circleCenterY);
 });
 
@@ -173,7 +173,7 @@ test('ordinary nodes also use half-pixel coordinates when needed for exact cente
   const canvas = makeCanvas([a, b]);
   canvas.selection.add(a);
   canvas.selection.add(b);
-  M.executeAlignAction(canvas, 'verticalCenter', { groupAware: true });
+  M.executeAlignAction(canvas, 'horizontalCenter', { groupAware: true });
   assert.equal(a.x, 88);
   assert.equal(b.x, 75.5);
   assert.equal(a.x + a.width / 2, b.x + b.width / 2);
@@ -185,7 +185,7 @@ test('a non-member node centered inside a locked frame stays independent in late
   const resolveGroupMembers = (target) =>
     target === group ? [red, blue, purple, green] : [];
   const options = { groupAware: true, resolveGroupMembers };
-  M.executeAlignAction(canvas, 'verticalCenter', options);
+  M.executeAlignAction(canvas, 'horizontalCenter', options);
   assert.equal(group.x, -141);
   assert.equal(circle.x, 118.5);
   assert.ok(circle.x >= group.x && circle.x + circle.width <= group.x + group.width);
@@ -194,6 +194,39 @@ test('a non-member node centered inside a locked frame stays independent in late
   assert.equal(group.x + group.width, 628);
   assert.equal(circle.x, 378);
   assert.equal(circle.x + circle.width, group.x + group.width);
+});
+
+test('centering inside an enclosing unlocked group uses that outer frame as the shared center', () => {
+  const outer = node('outer', -840, 0, 1170, 1340, true);
+  const group = node('group', -360, 40, 650, 1260, true);
+  group.unknownData = { enhancerGroupLock: { version: 1, members: ['m1', 'm2'], padding: 40 } };
+  const m1 = node('m1', -320, 80, 250, 60);
+  const m2 = node('m2', 0, 1200, 250, 60);
+  const circle = node('circle', -760, 540, 250, 250);
+  const canvas = makeCanvas([outer, group, m1, m2, circle], {
+    outer: ['group', 'm1', 'm2', 'circle'],
+  });
+  const resolveGroupMembers = (target) => (target === group ? [m1, m2] : []);
+  const options = { groupAware: true, resolveGroupMembers };
+  canvas.selection.add(group);
+  canvas.selection.add(circle);
+
+  M.executeAlignAction(canvas, 'horizontalCenter', options);
+  // 外层分组中心 X = -255；内层锁定分组与圆形节点都移到这条垂直中心线上。
+  assert.deepEqual(rect(group), { x: -580, y: 40, width: 650, height: 1260 });
+  assert.deepEqual(rect(circle), { x: -380, y: 540, width: 250, height: 250 });
+  assert.equal(group.x + group.width / 2, outer.x + outer.width / 2);
+  assert.equal(circle.x + circle.width / 2, outer.x + outer.width / 2);
+  assert.deepEqual(rect(m1), { x: -540, y: 80, width: 250, height: 60 });
+  assert.deepEqual(rect(m2), { x: -220, y: 1200, width: 250, height: 60 });
+
+  M.executeAlignAction(canvas, 'verticalCenter', options);
+  // 外层分组中心 Y = 670；两者一起落在同一条水平中心线上。
+  assert.equal(circle.y, 545);
+  assert.equal(group.y + group.height / 2, outer.y + outer.height / 2);
+  assert.equal(circle.y + circle.height / 2, outer.y + outer.height / 2);
+  assert.equal(m1.y, 80);
+  assert.equal(m2.y, 1200);
 });
 
 test('two groups align as rigid units: frames and members move by the same offset', () => {

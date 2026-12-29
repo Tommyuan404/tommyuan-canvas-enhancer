@@ -17,8 +17,8 @@ export const ALIGN_ACTIONS: AlignActionInfo[] = [
   { id: 'right', label: '右对齐' },
   { id: 'top', label: '顶端对齐' },
   { id: 'bottom', label: '底端对齐' },
-  // 居中方向以界面上看到的排列方向为准：
-  // 水平居中 = 各节点中心落在同一条水平线上（对齐中心 Y）；垂直居中同理（对齐中心 X）。
+  // 居中方向按对象移动的方向命名：
+  // 水平居中 = 左右居中（对齐中心 X）；垂直居中 = 上下居中（对齐中心 Y）。
   { id: 'horizontalCenter', label: '水平居中' },
   { id: 'verticalCenter', label: '垂直居中' },
   { id: 'distributeHorizontal', label: '横向分布' },
@@ -211,16 +211,61 @@ function lockedCenterParity(node: CanvasNodeLike, axis: 'x' | 'y'): number {
  * - 若选中了锁定分组，中心线必须符合其边框整数坐标的奇偶格点（整数或半整数）。
  *   只有一个／同奇偶的锁定分组时可以做到所有单元中心完全相等；奇偶冲突时取最近的半像素。
  */
-function resolveCenterLine(units: AlignUnit[], bbox: BBox, axis: 'x' | 'y'): number {
+function resolveCenterLine(
+  units: AlignUnit[],
+  bbox: BBox,
+  axis: 'x' | 'y',
+  preferredCenter?: number,
+): number {
   const min = axis === 'x' ? bbox.minX : bbox.minY;
   const max = axis === 'x' ? bbox.maxX : bbox.maxY;
-  const desired = Math.round(((min + max) / 2) * 2) / 2;
+  const rawCenter =
+    typeof preferredCenter === 'number' && Number.isFinite(preferredCenter)
+      ? preferredCenter
+      : (min + max) / 2;
+  const desired = Math.round(rawCenter * 2) / 2;
   const locked = units.filter((unit) => isLockedGroupNode(unit.node));
   if (locked.length === 0) return desired;
   const parity = lockedCenterParity(locked[0].node, axis);
   const compatible = locked.every((unit) => lockedCenterParity(unit.node, axis) === parity);
   if (!compatible) return desired;
   return Math.round(desired - parity) + parity;
+}
+
+function rectContainsRect(outer: CanvasNodeLike, inner: CanvasNodeLike): boolean {
+  const eps = 0.001;
+  return (
+    inner.x >= outer.x - eps &&
+    inner.y >= outer.y - eps &&
+    inner.x + inner.width <= outer.x + outer.width + eps &&
+    inner.y + inner.height <= outer.y + outer.height + eps
+  );
+}
+
+/**
+ * 若选中的全部对齐单元都位于同一个未锁定外层分组内（且该外层分组本身未被选中），
+ * 返回最内层的这个容器分组。水平／垂直居中会以它的边框中心为基准，
+ * 让组内的节点与内层分组一起相对外层分组边框居中，而不是只对齐到彼此的包围盒中点。
+ */
+function findAlignContainer(canvas: CanvasLike, units: AlignUnit[]): CanvasNodeLike | null {
+  if (units.length === 0) return null;
+  const involvedIds = new Set<string>();
+  for (const unit of units) {
+    involvedIds.add(unit.node.id);
+    for (const member of unit.members) involvedIds.add(member.id);
+  }
+  let best: CanvasNodeLike | null = null;
+  let bestArea = Infinity;
+  for (const node of canvas.nodes.values()) {
+    if (!isGroupNode(node) || involvedIds.has(node.id) || isLockedGroupNode(node)) continue;
+    if (!units.every((unit) => rectContainsRect(node, unit.node))) continue;
+    const area = nodeArea(node);
+    if (area < bestArea) {
+      best = node;
+      bestArea = area;
+    }
+  }
+  return best;
 }
 
 /** 读取分组当前包含的全部可移动节点（含嵌套分组及其成员）。 */
@@ -387,6 +432,9 @@ export function executeAlignAction(
   const groupAware = options.groupAware === true && context.insideSingleGroup !== true;
   const units = buildAlignUnits(canvas, nodes, groupAware, options.resolveGroupMembers);
   const moveContext: MoveContext = { precise: groupAware, notify: options.onNodeMoved };
+  const alignContainer = groupAware ? findAlignContainer(canvas, units) : null;
+  const preferredCenterX = alignContainer ? alignContainer.x + alignContainer.width / 2 : undefined;
+  const preferredCenterY = alignContainer ? alignContainer.y + alignContainer.height / 2 : undefined;
 
   let changed = false;
 
@@ -402,10 +450,10 @@ export function executeAlignAction(
           moveUnitTo(unit, bbox.maxX - unit.node.width, unit.node.y, moveContext) || changed;
       }
       break;
-    case 'verticalCenter':
-      // 垂直居中：各节点的水平中心落在同一条垂直线上，只移动 X。
+    case 'horizontalCenter':
+      // 水平居中（左右）：各节点的水平中心落在同一条垂直线上，只移动 X。
       {
-        const centerX = resolveCenterLine(units, bbox, 'x');
+        const centerX = resolveCenterLine(units, bbox, 'x', preferredCenterX);
         for (const unit of units) {
           const targetX = centerX - unit.node.width / 2;
           changed = moveUnitTo(unit, targetX, unit.node.y, moveContext) || changed;
@@ -423,10 +471,10 @@ export function executeAlignAction(
           moveUnitTo(unit, unit.node.x, bbox.maxY - unit.node.height, moveContext) || changed;
       }
       break;
-    case 'horizontalCenter':
-      // 水平居中：各节点的垂直中心落在同一条水平线上，只移动 Y。
+    case 'verticalCenter':
+      // 垂直居中（上下）：各节点的垂直中心落在同一条水平线上，只移动 Y。
       {
-        const centerY = resolveCenterLine(units, bbox, 'y');
+        const centerY = resolveCenterLine(units, bbox, 'y', preferredCenterY);
         for (const unit of units) {
           const targetY = centerY - unit.node.height / 2;
           changed = moveUnitTo(unit, unit.node.x, targetY, moveContext) || changed;
