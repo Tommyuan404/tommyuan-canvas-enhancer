@@ -1928,22 +1928,22 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
 
     addSwitch(
       alignBodyEl,
-      t.alignmentShortcuts.enable.name,
-      t.alignmentShortcuts.enable.desc,
-      settings.enableAlignShortcuts,
+      t.alignmentShortcuts.groupAware.name,
+      t.alignmentShortcuts.groupAware.desc,
+      settings.enableGroupAwareAlign !== false,
       async (value) => {
-        settings.enableAlignShortcuts = value;
+        settings.enableGroupAwareAlign = value;
         await save();
       },
     );
 
     addSwitch(
       alignBodyEl,
-      t.alignmentShortcuts.groupAware.name,
-      t.alignmentShortcuts.groupAware.desc,
-      settings.enableGroupAwareAlign !== false,
+      t.alignmentShortcuts.enable.name,
+      t.alignmentShortcuts.enable.desc,
+      settings.enableAlignShortcuts,
       async (value) => {
-        settings.enableGroupAwareAlign = value;
+        settings.enableAlignShortcuts = value;
         await save();
       },
     );
