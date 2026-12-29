@@ -1977,11 +1977,47 @@ export class CanvasManager {
     try {
       const result = executeAlignAction(canvas, action, {
         groupAware: this.plugin.settings.enableGroupAwareAlign !== false,
+        resolveGroupMembers: (group) => this.resolveAlignGroupMembers(canvas, group),
       });
       if (!result.ok && result.reason) new Notice(result.reason);
     } catch (err) {
       this.reportError(err);
     }
+  }
+
+  /**
+   * 对齐时读取分组的完整内部成员。不能直接用包装后的 canvas.getContainingNodes：
+   * 它为保护锁定分组成员，会把未锁定外层分组内的嵌套锁定分组及成员过滤掉，
+   * 导致移动外层分组时只有普通节点跟随、整块锁定子分组留在原地。
+   * 这里对分组整体对齐统一使用原生几何包含结果（含嵌套分组及其全部后代）。
+   */
+  private resolveAlignGroupMembers(canvas: CanvasLike, group: CanvasNodeLike): CanvasNodeLike[] {
+    const state = this.states.get(canvas);
+    const bbox = group.getBBox?.() ?? {
+      minX: group.x,
+      minY: group.y,
+      maxX: group.x + group.width,
+      maxY: group.y + group.height,
+    };
+    let contained: CanvasNodeLike[] = [];
+    try {
+      if (state?.origGetContainingNodes) {
+        contained = (state.origGetContainingNodes(bbox) as CanvasNodeLike[]) ?? [];
+      } else if (typeof canvas.getContainingNodes === 'function') {
+        contained = canvas.getContainingNodes(bbox) ?? [];
+      }
+    } catch {
+      contained = [];
+    }
+    const seen = new Set<string>([group.id]);
+    const members: CanvasNodeLike[] = [];
+    for (const node of contained) {
+      if (!node || seen.has(node.id)) continue;
+      if (canvas.nodes.get(node.id) !== node || !isNode(node)) continue;
+      seen.add(node.id);
+      members.push(node);
+    }
+    return members;
   }
 
   /* ----------------------- 双击分组边框重命名 ----------------------- */

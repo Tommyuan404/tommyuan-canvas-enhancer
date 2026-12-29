@@ -147,6 +147,11 @@ export interface AlignOptions {
    * 分组的边框位置和尺寸参与对齐计算。关闭时保持原有逐元素行为。
    */
   groupAware?: boolean;
+  /**
+   * 可选：读取分组的完整内部成员。管理器传入原生几何包含结果，
+   * 这样外层的未锁定分组也能带上其中嵌套的锁定分组（及其成员）一起移动。
+   */
+  resolveGroupMembers?: (group: CanvasNodeLike) => CanvasNodeLike[];
 }
 
 interface AlignUnit {
@@ -161,9 +166,12 @@ function nodeArea(node: CanvasNodeLike): number {
   return width * height;
 }
 
-/** 读取分组当前包含的可移动节点；锁定分组的成员由插件包装后的 getContainingNodes 提供。 */
-function collectGroupMembers(canvas: CanvasLike, group: CanvasNodeLike): CanvasNodeLike[] {
-  if (typeof canvas.getContainingNodes !== 'function') return [];
+/** 读取分组当前包含的全部可移动节点（含嵌套分组及其成员）。 */
+function collectGroupMembers(
+  canvas: CanvasLike,
+  group: CanvasNodeLike,
+  resolver?: (group: CanvasNodeLike) => CanvasNodeLike[],
+): CanvasNodeLike[] {
   const bbox = group.getBBox?.() ?? {
     minX: group.x,
     minY: group.y,
@@ -172,7 +180,11 @@ function collectGroupMembers(canvas: CanvasLike, group: CanvasNodeLike): CanvasN
   };
   let contained: CanvasNodeLike[] = [];
   try {
-    contained = canvas.getContainingNodes(bbox) ?? [];
+    if (resolver) {
+      contained = resolver(group) ?? [];
+    } else if (typeof canvas.getContainingNodes === 'function') {
+      contained = canvas.getContainingNodes(bbox) ?? [];
+    }
   } catch {
     return [];
   }
@@ -196,6 +208,7 @@ function buildAlignUnits(
   canvas: CanvasLike,
   selected: CanvasNodeLike[],
   groupAware: boolean,
+  resolveGroupMembers?: (group: CanvasNodeLike) => CanvasNodeLike[],
 ): AlignUnit[] {
   if (!groupAware) return selected.map((node) => ({ node, members: [] }));
   // 面积大的容器先处理：嵌套时外层分组拥有内部成员；同面积保持原选择顺序。
@@ -205,7 +218,9 @@ function buildAlignUnits(
   for (const node of ordered) {
     if (claimed.has(node.id)) continue;
     const members = isGroupNode(node)
-      ? collectGroupMembers(canvas, node).filter((member) => !claimed.has(member.id))
+      ? collectGroupMembers(canvas, node, resolveGroupMembers).filter(
+          (member) => !claimed.has(member.id),
+        )
       : [];
     units.push({ node, members });
     claimed.add(node.id);
@@ -294,7 +309,7 @@ export function executeAlignAction(
   const { nodes, bbox } = context;
   if (nodes.length < 1) return { ok: false, reason: '请先选择至少两个节点' };
   const groupAware = options.groupAware === true && context.insideSingleGroup !== true;
-  const units = buildAlignUnits(canvas, nodes, groupAware);
+  const units = buildAlignUnits(canvas, nodes, groupAware, options.resolveGroupMembers);
 
   let changed = false;
 

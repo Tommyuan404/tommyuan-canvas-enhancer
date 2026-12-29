@@ -212,6 +212,42 @@ test('nested selected groups are translated once as part of the outer group', ()
   assert.equal(outer.x + outer.width, outside.x + outside.width);
 });
 
+test('an outer group also carries a nested locked group excluded by drag-protection containment', () => {
+  const outer = node('outer', 0, 0, 1000, 600, true);
+  const circle = node('circle', 40, 200, 100, 100);
+  const locked = node('locked', 500, 100, 300, 300, true);
+  const m1 = node('m1', 520, 120, 80, 50);
+  const m2 = node('m2', 700, 300, 80, 50);
+  const target = node('target', 1500, 0, 200, 100);
+  // 包装后的 getContainingNodes 为保护锁定分组拖拽，只返回外层分组和普通节点。
+  const canvas = makeCanvas([outer, circle, locked, m1, m2, target], {
+    outer: ['circle'],
+    locked: ['m1', 'm2'],
+  });
+  const fullClosure = {
+    outer: ['circle', 'locked', 'm1', 'm2'],
+    locked: ['m1', 'm2'],
+  };
+  canvas.selection.add(outer);
+  canvas.selection.add(target);
+  M.executeAlignAction(canvas, 'right', {
+    groupAware: true,
+    resolveGroupMembers: (group) =>
+      (fullClosure[group.id] || []).map((id) => canvas.nodes.get(id)).filter(Boolean),
+  });
+  assert.deepEqual(rect(outer), { x: 700, y: 0, width: 1000, height: 600 });
+  assert.deepEqual(rect(circle), { x: 740, y: 200, width: 100, height: 100 });
+  assert.deepEqual(rect(locked), { x: 1200, y: 100, width: 300, height: 300 });
+  assert.deepEqual(rect(m1), { x: 1220, y: 120, width: 80, height: 50 });
+  assert.deepEqual(rect(m2), { x: 1400, y: 300, width: 80, height: 50 });
+  assert.deepEqual(rect(target), { x: 1500, y: 0, width: 200, height: 100 });
+  assert.equal(outer.x + outer.width, target.x + target.width);
+  // 外层分组与其内部锁定分组的相对位置保持不变。
+  assert.equal(locked.x - outer.x, 500);
+  assert.equal(m1.x - locked.x, 20);
+  assert.equal(m2.x - locked.x, 200);
+});
+
 test('horizontal distribution and row arrangement move middle groups with their members', () => {
   const a = node('a', 0, 0, 100, 80);
   const g = node('g', 200, 0, 300, 200, true);
