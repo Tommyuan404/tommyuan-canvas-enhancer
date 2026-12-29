@@ -2527,3 +2527,35 @@
 .ce-settings-shell .ce-current-canvas-edge-status[data-state="warning"] {
   color: var(--text-warning, var(--text-muted));
 }
+
+/* 鼠标拖动时的智能对齐参考线 */
+.ce-drag-align-guides {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: none;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ce-drag-align-guides.is-visible {
+  display: block;
+}
+
+.ce-drag-align-guide {
+  position: absolute;
+  background: #a855f7;
+  box-shadow: 0 0 0 0.5px rgba(168, 85, 247, 0.25);
+}
+
+.ce-drag-align-guide-x {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.ce-drag-align-guide-y {
+  right: 0;
+  left: 0;
+  height: 1px;
+}

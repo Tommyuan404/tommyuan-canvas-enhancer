@@ -101,6 +101,10 @@ import {
   resolveEdgeColorInheritanceMode,
   resolveInheritedEdgeColor,
 } from './edge-color-inheritance';
+import {
+  DragSnapCandidate,
+  resolveDragAlignmentSnap,
+} from './drag-align-snap';
 
 type AnyFn = (...args: unknown[]) => unknown;
 
@@ -131,6 +135,8 @@ const BLANK_GROUP_LABEL_PROBE = '\u200b';
 /** 双击分组边框重命名：轮廓线向内 / 向外各允许多少屏幕像素的命中容差。 */
 const GROUP_FRAME_RENAME_INSIDE_TOLERANCE_PX = 10;
 const GROUP_FRAME_RENAME_OUTSIDE_TOLERANCE_PX = 6;
+/** 鼠标拖动时智能对齐的屏幕吸附半径（CSS 像素）。 */
+const DRAG_ALIGN_SNAP_SCREEN_PX = 8;
 
 /** 一条连线对应的 DOM：线身与箭头分组、连线标签浮层。 */
 function edgeDisplayElements(edge: CanvasEdgeLike): Array<Element | null | undefined> {
@@ -163,6 +169,13 @@ interface CanvasHistoryRecordLike {
 interface CanvasHistoryLike {
   current?: unknown;
   data?: Record<number, { nodes?: CanvasHistoryRecordLike[] } | undefined>;
+}
+
+interface DragAlignSession {
+  primaryId: string | null;
+  movingIds: Set<string> | null;
+  offset: { dx: number; dy: number };
+  disabled: boolean;
 }
 
 interface PatchableProto {
@@ -200,6 +213,10 @@ export interface CanvasState {
   marqueeEdgeDrag?: MarqueeEdgeDragState | null;
   /** 出口节点颜色继承：本次拖拽新建、等待落到最终终点后再着色的临时连线。 */
   pendingTargetEdgeColors?: CanvasEdgeLike[];
+  /** 鼠标拖动节点／分组期间的智能对齐会话。 */
+  dragAlignSession?: DragAlignSession | null;
+  /** 拖动对齐时显示命中参考线的浮层。 */
+  dragAlignGuideEl?: HTMLElement | null;
   extendedZoomBypass: boolean;
   wheelTarget?: EventTarget | null;
   wheelHandler?: ((ev: Event) => void) | null;
@@ -333,6 +350,8 @@ export class CanvasManager {
       origMarqueeGetIntersectingNodes: null,
       marqueeEdgeDrag: null,
       pendingTargetEdgeColors: [],
+      dragAlignSession: null,
+      dragAlignGuideEl: null,
       extendedZoomBypass: false,
       wheelTarget: null,
       wheelHandler: null,
@@ -959,6 +978,11 @@ export class CanvasManager {
         } catch (err) {
           manager.reportError(err);
         }
+        try {
+          next = manager.applyDragAlignmentSnap(this, next);
+        } catch (err) {
+          manager.reportError(err);
+        }
         const result = origMoveResize.call(this, next, ...args);
         try {
           manager.onNodeGeometryChanged(this);
@@ -1417,6 +1441,13 @@ export class CanvasManager {
     }
     state.marqueeEdgeDrag = null;
     state.pendingTargetEdgeColors = [];
+    state.dragAlignSession = null;
+    try {
+      state.dragAlignGuideEl?.remove();
+    } catch {
+      /* ignore */
+    }
+    state.dragAlignGuideEl = null;
     if (state.origHandleDragToSelect) {
       try {
         canvas.handleDragToSelect = state.origHandleDragToSelect;
@@ -1753,8 +1784,11 @@ export class CanvasManager {
 
     canvas.setDragging = function (this: CanvasLike, dragging: boolean) {
       const result = origSetDragging.call(this, dragging);
-      if (!dragging) {
-        const current = manager.states.get(this);
+      const current = manager.states.get(this);
+      if (dragging) {
+        if (current) manager.beginDragAlignSession(this, current);
+      } else {
+        if (current) manager.endDragAlignSession(current);
         if (current?.marqueeEdgeDrag) current.marqueeEdgeDrag = null;
         // 先于原生拖拽结束后的 requestSave / 历史记录写入最终继承色，避免多出一次可撤销步骤。
         manager.finalizePendingTargetEdgeColors(this);
@@ -1890,6 +1924,176 @@ export class CanvasManager {
   }
 
   /* ----------------------------- 滚轮缩放 ----------------------------- */
+
+  /* ------------------------- 鼠标拖动智能对齐吸附 ------------------------- */
+
+  private beginDragAlignSession(canvas: CanvasLike, state: CanvasState): void {
+    state.dragAlignSession = null;
+    this.hideDragAlignGuides(state);
+    if (this.plugin.settings.enableDragAlignSnap === false) return;
+    state.dragAlignSession = {
+      primaryId: null,
+      movingIds: null,
+      offset: { dx: 0, dy: 0 },
+      disabled: false,
+    };
+  }
+
+  private endDragAlignSession(state: CanvasState): void {
+    state.dragAlignSession = null;
+    this.hideDragAlignGuides(state);
+  }
+
+  private hideDragAlignGuides(state: CanvasState): void {
+    const layer = state.dragAlignGuideEl;
+    if (!layer) return;
+    layer.classList.remove('is-visible');
+    while (layer.firstChild) layer.removeChild(layer.firstChild);
+  }
+
+  private updateDragAlignGuides(
+    canvas: CanvasLike,
+    state: CanvasState,
+    guideX?: number,
+    guideY?: number,
+  ): void {
+    if (guideX === undefined && guideY === undefined) {
+      this.hideDragAlignGuides(state);
+      return;
+    }
+    let layer = state.dragAlignGuideEl;
+    if (!layer) {
+      layer = canvas.wrapperEl.createDiv({ cls: 'ce-drag-align-guides' });
+      state.dragAlignGuideEl = layer;
+    }
+    layer.classList.add('is-visible');
+    while (layer.firstChild) layer.removeChild(layer.firstChild);
+    const scale =
+      typeof canvas.scale === 'number' && canvas.scale > 0
+        ? canvas.scale
+        : Math.pow(2, typeof canvas.zoom === 'number' ? canvas.zoom : 0);
+    const centerX = typeof canvas.x === 'number' ? canvas.x : 0;
+    const centerY = typeof canvas.y === 'number' ? canvas.y : 0;
+    const width = canvas.wrapperEl.clientWidth;
+    const height = canvas.wrapperEl.clientHeight;
+    if (guideX !== undefined) {
+      const line = layer.createDiv({ cls: 'ce-drag-align-guide ce-drag-align-guide-x' });
+      line.setCssProps({
+        left: `${Math.round(width / 2 + (guideX - centerX) * scale)}px`,
+      });
+    }
+    if (guideY !== undefined) {
+      const line = layer.createDiv({ cls: 'ce-drag-align-guide ce-drag-align-guide-y' });
+      line.setCssProps({
+        top: `${Math.round(height / 2 + (guideY - centerY) * scale)}px`,
+      });
+    }
+  }
+
+  /**
+   * 原生鼠标拖动每一帧会对主拖动对象及随行成员依次调用 moveAndResize。
+   * 这里只改写入给原生的候选矩形：主对象根据参考线求吸附偏移，同一帧的随行成员
+   * 复用同一偏移，因此分组仍保持整体与锁定留白。结束时原生照常保存这一次拖动。
+   */
+  private applyDragAlignmentSnap(
+    node: CanvasNodeLike,
+    rect: { x: number; y: number; width: number; height: number },
+  ): { x: number; y: number; width: number; height: number } {
+    const canvas = node.canvas;
+    const state = canvas ? this.states.get(canvas) : null;
+    const session = state?.dragAlignSession;
+    if (!canvas || !state || !session || session.disabled) return rect;
+
+    if (!session.primaryId) {
+      // 尺寸变化说明这是缩放而不是平移；缩放不参与对齐吸附。
+      if (
+        Math.abs(rect.width - node.width) > 0.001 ||
+        Math.abs(rect.height - node.height) > 0.001
+      ) {
+        session.disabled = true;
+        this.hideDragAlignGuides(state);
+        return rect;
+      }
+      session.primaryId = node.id;
+      const movingIds = new Set<string>([node.id]);
+      const addGroupContents = (group: CanvasNodeLike): void => {
+        if (!isGroupNode(group)) return;
+        try {
+          const box = group.getBBox?.() ?? {
+            minX: group.x,
+            minY: group.y,
+            maxX: group.x + group.width,
+            maxY: group.y + group.height,
+          };
+          for (const member of canvas.getContainingNodes?.(box) ?? []) {
+            if (member && canvas.nodes.get(member.id) === member && isNode(member)) {
+              movingIds.add(member.id);
+            }
+          }
+        } catch {
+          /* ignore */
+        }
+      };
+      for (const element of canvas.selection) {
+        if (!isNode(element) || canvas.nodes.get(element.id) !== element) continue;
+        movingIds.add(element.id);
+        addGroupContents(element);
+      }
+      addGroupContents(node);
+      session.movingIds = movingIds;
+    }
+
+    if (session.primaryId !== node.id) {
+      const { dx, dy } = session.offset;
+      return dx === 0 && dy === 0 ? rect : { ...rect, x: rect.x + dx, y: rect.y + dy };
+    }
+
+    if (
+      Math.abs(rect.width - node.width) > 0.001 ||
+      Math.abs(rect.height - node.height) > 0.001
+    ) {
+      session.disabled = true;
+      session.offset = { dx: 0, dy: 0 };
+      this.hideDragAlignGuides(state);
+      return rect;
+    }
+
+    const movingIds = session.movingIds ?? new Set<string>([node.id]);
+    const raw = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    const eps = 0.001;
+    const candidates: DragSnapCandidate[] = [];
+    for (const other of canvas.nodes.values()) {
+      if (!other || movingIds.has(other.id) || other.id === node.id) continue;
+      if (![other.x, other.y, other.width, other.height].every((v) => Number.isFinite(v))) continue;
+      const candidate: DragSnapCandidate = {
+        id: other.id,
+        x: other.x,
+        y: other.y,
+        width: other.width,
+        height: other.height,
+      };
+      if (
+        isGroupNode(other) &&
+        readGroupLock(other) === null &&
+        raw.x >= other.x - eps &&
+        raw.y >= other.y - eps &&
+        raw.x + raw.width <= other.x + other.width + eps &&
+        raw.y + raw.height <= other.y + other.height + eps
+      ) {
+        candidate.ancestor = true;
+      }
+      candidates.push(candidate);
+    }
+    const scale =
+      typeof canvas.scale === 'number' && canvas.scale > 0
+        ? canvas.scale
+        : Math.pow(2, typeof canvas.zoom === 'number' ? canvas.zoom : 0);
+    const snap = resolveDragAlignmentSnap(raw, candidates, DRAG_ALIGN_SNAP_SCREEN_PX / scale);
+    session.offset = { dx: snap.dx, dy: snap.dy };
+    this.updateDragAlignGuides(canvas, state, snap.guideX, snap.guideY);
+    if (snap.dx === 0 && snap.dy === 0) return rect;
+    return { ...rect, x: rect.x + snap.dx, y: rect.y + snap.dy };
+  }
 
   /* ----------------------------- 对齐快捷键 ----------------------------- */
 

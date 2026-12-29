@@ -216,6 +216,7 @@ export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   enableCustomColors: true,
   customColors: [...DEFAULT_CUSTOM_COLORS],
   enableAlignShortcuts: true,
+  enableDragAlignSnap: true,
   enableGroupAwareAlign: true,
   alignShortcuts: { ...DEFAULT_ALIGN_SHORTCUTS },
 };
@@ -1925,6 +1926,17 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
 
     /* ============================== 对齐快捷键 ============================== */
     const alignBodyEl = addGroup(panelEls.align).bodyEl;
+
+    addSwitch(
+      alignBodyEl,
+      t.alignmentShortcuts.dragSnap.name,
+      t.alignmentShortcuts.dragSnap.desc,
+      settings.enableDragAlignSnap !== false,
+      async (value) => {
+        settings.enableDragAlignSnap = value;
+        await save();
+      },
+    );
 
     addSwitch(
       alignBodyEl,
