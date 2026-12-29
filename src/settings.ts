@@ -66,6 +66,9 @@ import {
 } from './i18n/settings';
 import type { OutlineColorCopy } from './i18n/settings';
 import {
+  setEdgeColorInheritanceEnabled,
+} from './canvas/edge-color-inheritance';
+import {
   compactHexColorInput,
   isIncompleteHexColorInput,
   normalizeHexColor,
@@ -193,6 +196,7 @@ export const DEFAULT_SETTINGS: CanvasEnhancerSettings = {
   hdExportFileName: 'Pasted image {yyyyMMddHHmmss}',
   hdExportQuality: DEFAULT_HD_EXPORT_QUALITY,
   inheritEdgeColor: true,
+  inheritEdgeTargetColor: false,
   enableOutlineColorCustomization: false,
   enableDarkOutlineColors: false,
   darkOutlineColorAll: '',
@@ -287,8 +291,13 @@ interface SegmentedSwitchOptions {
   onChange: (value: boolean) => void | Promise<void>;
 }
 
+interface SegmentedSwitchControl {
+  /** 仅同步界面显示，不再次触发 onChange（用于互斥开关联动）。 */
+  setValue(value: boolean): void;
+}
+
 /** 用「关闭 / 开启」分段按钮取代原生滑动开关，状态通过 aria-pressed 表示。 */
-function addSegmentedSwitch(setting: Setting, options: SegmentedSwitchOptions): void {
+function addSegmentedSwitch(setting: Setting, options: SegmentedSwitchOptions): SegmentedSwitchControl {
   setting.settingEl.addClass('ce-setting-switch-row');
   const groupEl = setting.controlEl.createDiv({
     cls: 'ce-setting-switch',
@@ -327,6 +336,13 @@ function addSegmentedSwitch(setting: Setting, options: SegmentedSwitchOptions): 
       (next ? onEl : offEl).focus();
     }
   });
+  return {
+    setValue(next: boolean): void {
+      if (next === current) return;
+      current = next;
+      reflect();
+    },
+  };
 }
 
 export class CanvasEnhancerSettingTab extends PluginSettingTab {
@@ -470,17 +486,16 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       value: boolean,
       onChange: (value: boolean) => void | Promise<void>,
       cls?: string,
-    ): Setting => {
+    ): SegmentedSwitchControl => {
       const setting = new Setting(parent).setName(name).setDesc(desc);
       if (cls) setting.setClass(cls);
-      addSegmentedSwitch(setting, {
+      return addSegmentedSwitch(setting, {
         value,
         onLabel: t.toggleOn,
         offLabel: t.toggleOff,
         ariaLabel: name,
         onChange,
       });
-      return setting;
     };
 
     /* ============================== 首页 ============================== */
@@ -1145,13 +1160,29 @@ export class CanvasEnhancerSettingTab extends PluginSettingTab {
       await save();
     });
 
-    addSwitch(
+    let inheritEdgeColorSwitch: SegmentedSwitchControl | undefined;
+    let inheritEdgeTargetColorSwitch: SegmentedSwitchControl | undefined;
+    inheritEdgeColorSwitch = addSwitch(
       styleBodyEl,
       t.inheritEdgeColor.name,
       t.inheritEdgeColor.desc,
       settings.inheritEdgeColor,
       async (value) => {
-        settings.inheritEdgeColor = value;
+        if (setEdgeColorInheritanceEnabled(settings, 'source', value)) {
+          inheritEdgeTargetColorSwitch?.setValue(false);
+        }
+        await save();
+      },
+    );
+    inheritEdgeTargetColorSwitch = addSwitch(
+      styleBodyEl,
+      t.inheritEdgeTargetColor.name,
+      t.inheritEdgeTargetColor.desc,
+      settings.inheritEdgeTargetColor,
+      async (value) => {
+        if (setEdgeColorInheritanceEnabled(settings, 'target', value)) {
+          inheritEdgeColorSwitch?.setValue(false);
+        }
         await save();
       },
     );

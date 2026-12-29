@@ -225,6 +225,10 @@ export default class CanvasEnhancerPlugin extends Plugin {
       this.settings.domainModeMaxFontSize,
     );
     this.settings.hdExportQuality = normalizeHdExportQuality(this.settings.hdExportQuality);
+    // 连线颜色继承：旧功能默认开启；新功能默认关闭。两者互斥，若旧数据同时为真以新功能为准。
+    this.settings.inheritEdgeColor = this.settings.inheritEdgeColor === true;
+    this.settings.inheritEdgeTargetColor = this.settings.inheritEdgeTargetColor === true;
+    if (this.settings.inheritEdgeTargetColor) this.settings.inheritEdgeColor = false;
     this.settings.enableMarqueeSelectEdges = this.settings.enableMarqueeSelectEdges !== false;
     this.settings.ignoreEdgesWhenGrouping = this.settings.ignoreEdgesWhenGrouping !== false;
     const rawShortcuts =

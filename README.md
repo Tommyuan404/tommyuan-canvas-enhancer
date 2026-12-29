@@ -4,7 +4,7 @@
 
 作者：Tommyuan
 
-当前版本：**v0.25.0**（最低 Obsidian 1.16.2）
+当前版本：**v0.26.0**（最低 Obsidian 1.16.2）
 
 **Tommyuan Canvas Enhancer** 是一个增强 Obsidian 原生白板的插件，所有处理都在本地完成。插件设置页面支持简体中文和英文：默认跟随 Obsidian 的界面语言，也可在设置页最顶部的「界面语言」中手动切换；其余操作界面目前仍为简体中文。
 
@@ -17,7 +17,7 @@
 - **白板右侧控制栏自定义**：排序与单独隐藏全部 12 个控件（白板设定、添加卡片、添加笔记、添加媒体文件、撤销、重做、在面板中搜索、放大、重置缩放、总览全局、缩小、帮助）。拖动手柄或上下箭头排序；眼睛按钮逐项隐藏／恢复，隐藏项仍留在列表；支持恢复默认布局。关闭总开关恢复原生全部按钮和原顺序。
 - **拖入笔记自动展示全貌**：桌面版从白板右侧添加或拖入 Markdown 笔记时，新建的默认大小卡片自动展开为整篇可见，不再限制在 400×400。宽度以 Obsidian「设置 → 编辑器 → 显示的限制行宽」为准，内部正文栏固定为同一行宽，换行位置与真正打开原笔记时一致，高度按完整排版测量。只调整之后新建的默认大小 Markdown 笔记，不改已有节点、原笔记、图片、PDF 或 Canvas；可关闭。
 - **分组创建与命名细化**：创建分组时可忽略误选的连线，只按节点计算范围；新建分组名称默认留空；名称提交及加载旧白板时自动清理首尾空白，保留名称中间空格；`Ctrl/Cmd+G` 与原生右键创建分组共用可调留白。全部可用原生撤销／重做。
-- **节点与连线样式**：节点可设圆形、菱形、六边形，边框可设虚线、点线、无边框及粗细；连线可设虚线、波浪线、流动虚线和粗细；新拖出的连线可继承起点节点的颜色；可扩充原生颜色选择器；还可分别自定义深色、浅色主题下未设色节点边框、分组边框、连线与箭头以及分组左上角标签背景的默认颜色（默认关闭，见下方「默认颜色自定义」）。
+- **节点与连线样式**：节点可设圆形、菱形、六边形，边框可设虚线、点线、无边框及粗细；连线可设虚线、波浪线、流动虚线和粗细；新拖出的连线可继承节点颜色：原有「连线继承节点颜色」继承起点（来源）节点的颜色，新增「连线继承出口节点颜色」则继承终点（出口）节点的颜色，两者互斥、不能同时开启；可扩充原生颜色选择器；还可分别自定义深色、浅色主题下未设色节点边框、分组边框、连线与箭头以及分组左上角标签背景的默认颜色（默认关闭，见下方「默认颜色自定义」）。
 - **默认颜色自定义（深色／浅色主题各自自定义）**：设置 → 首页 → 默认颜色自定义。最上方是总开关「节点边框、分组边框、连线与箭头：修改默认色」，默认关闭；下面分「深色主题」「浅色主题」两个独立开关，也默认关闭。每个主题打开后依次显示「统一默认色」「节点边框」「分组边框」「分组左上角标签背景」「连线与箭头」；其中节点边框、分组边框、连线与箭头三类可跟随统一色或单独覆盖，「分组左上角标签背景」是独立一项：它只改未设色分组左上角显示名称的小底块背景，不参与统一默认色，留空保持原生；填写后自动按背景亮度在黑字或白字中选择对比度更高的一种。已设色分组保持自己的标签颜色，领域模式中央大标题不受影响。优先级固定为 **单独颜色 > 统一颜色 > 原生默认色**：单独框留空时跟随统一色，统一色也留空时使用原生默认色；单独框填写后，该类优先使用自己的颜色。颜色填空只接受不透明十六进制颜色 `#RGB` 或 `#RRGGBB`，填写完成后的输入框显示与保存值统一规范为小写六位；输入时会自动忽略空格等空白并即时清理，缺少 `#` 时会在颜色填写完整后立即补上，例如 `# CD5C5C` 和 `CD5C5C` 最终都会整理为 `#cd5c5c` 并正常生效；逐字输入尚未写满时不会提前显示错误，只有非法字符或位数过多才标红；非空但无效时不会生效，输入框会标红，离开输入框后恢复上一次有效值；留空或清空表示不使用该级颜色。输入框左侧的小色块可点击打开系统原生颜色盘，选定后自动写回输入框并立即生效；色块仍以实线、虚线、斜纹区分单独颜色、跟随统一色和原生默认色。浅色主题的统一默认色预填纯黑 `#000000`，因此打开总开关和「浅色主题」即可得到纯黑默认轮廓；深色主题颜色默认全空，需要自行填写，建议选比画布背景更亮的颜色，过暗仍可能看不清。颜色只作用于未手动设色的普通节点（含圆形、菱形、六边形默认轮廓）、未设色分组和未设色连线箭头；已设色元素、无边框节点、虚线／点线／波浪线／流动线、边框与线条粗细、搜索红色高亮、选中时的原生加粗、透明度及领域模式显示／隐藏规则均保持原样。只改显示，不写白板数据；关闭总开关或对应主题开关立即恢复原生，已填颜色保留。旧的「浅色主题默认轮廓纯黑」设置会自动迁移为总开关开启、浅色主题开启、浅色统一色 `#000000`。
 - **现有白板连线批量改色**：设置 → 首页 → 现有白板连线批量改色（位于「默认颜色自定义」下方的独立分组卡片，不再与默认颜色共用同一个大栏）。该大栏开关下方始终以缩进子项显示两个操作（带左侧归属竖线）：把当前白板全部连线的实际颜色重置为 Obsidian 原生默认色，或统一改为所选自定义色；大栏关闭时两个子项保持可见但变灰禁用，开启后可操作。自定义色通过「选择颜色」打开系统颜色盘，选定后立即改色并自动关闭颜色盘，界面只保留按钮与结果提示。只处理当前白板，不写入插件的默认色配置；会写入该白板，整批改动可用一次原生撤销恢复；只读白板不执行。
 - **布局与连接**：所选节点可网格整理；可翻转连线方向、选择相连节点并逐层扩展；`Alt` + 点击空白处可移动所选节点；`Ctrl+G` / `Cmd+G` 可快速把所选节点创建为原生分组。新建分组边距默认四周各 40px，可在「操作增强 → 自定义新建分组留白」中开关，并用滑块或右侧输入框把数值自定义为 0–200px 的整数；开启时键盘快速分组与手动右键「创建分组」使用完全相同的数值，关闭后快速分组回到默认 40px、手动创建回到原生留白。连线时可将目标节点吸附范围增强为原来的 3 倍，缩得很小时仍保证约 12 屏幕像素的有效吸附半径（默认开启，可在「操作增强 → 连线时增强节点吸附范围」关闭）。
@@ -44,6 +44,13 @@
 ## 更新日志
 
 这里按本地发布日期记录每个日期新增的功能。
+
+### 2026-12-29 · v0.26.0
+
+- **新功能：连线继承出口节点颜色**：在 **设置 → 样式增强 → 连线继承出口节点颜色** 开启后，从任意节点拖出新连线并连接到有颜色的终点（出口）节点时，连线自动继承**最终终点节点**的颜色，起点颜色不参与。例如红色起点分别连向蓝、紫、绿三个出口节点，三条新连线分别是蓝、紫、绿，而不是都跟随红色起点；即使起点本身有色、拖拽途中经过其他彩色节点，也以松手时最终落点的颜色为准。
+- **终点未设色保持默认**：开启新功能后，终点节点没有颜色时，新连线保持原生默认无色，不会回退继承起点颜色；拖拽途中经过彩色节点留下的原生预览色也会被清除，不写入白板。只对新建连线生效，已有连线不会因节点后来改色而自动改色。
+- **两个继承开关互斥**：开启「连线继承出口节点颜色」会自动关闭原有的「连线继承节点颜色」，反之亦然；关闭其中一项不会自动开启另一项，两项也可以同时保持关闭。设置页按钮状态与保存的设置立即同步。
+- **验证**：类型检查、lint（0 errors / 0 warnings）与 50 项自动测试通过；在 Obsidian 1.16.2 的独立临时白板中实测红起点→蓝／紫／绿出口、无色起点→有色出口、途经绿色出口后落在无色出口（连线保持无色且不写入颜色）、途经绿色出口后落在紫色出口（最终为紫色）、切换回原有起点继承后仍为红色，以及单步撤销／重做；测试白板已清理，运行无报错。
 
 ### 2026-12-28 · v0.25.0
 
@@ -194,7 +201,7 @@
 
 ## About
 
-Enhance Obsidian Canvas with richer node and edge styles; two freely selectable Domain modes (Mode A — Large titles only, and Mode B — Coexist fade, where grouped content stays visible and crossfades with the titles as you zoom); double-click a group frame to rename it; unified adjustable padding for keyboard and manual group creation; blank new-group names by default; a live zoom percentage indicator; stronger edge-connection snapping; text splitting and merging; locked group membership; practical layout tools; a collapsible minimap; precise in-canvas search; marquee edge selection for batch recoloring and deletion; high-resolution PNG export; and customizable plugin toolbar order.
+Enhance Obsidian Canvas with richer node and edge styles, including mutually exclusive edge inheritance from a source node's or an exit (destination) node's color; two freely selectable Domain modes (Mode A — Large titles only, and Mode B — Coexist fade, where grouped content stays visible and crossfades with the titles as you zoom); double-click a group frame to rename it; unified adjustable padding for keyboard and manual group creation; blank new-group names by default; a live zoom percentage indicator; stronger edge-connection snapping; text splitting and merging; locked group membership; practical layout tools; a collapsible minimap; precise in-canvas search; marquee edge selection for batch recoloring and deletion; high-resolution PNG export; and customizable plugin toolbar order.
 
 The plugin works locally inside Obsidian. Its settings page supports English and Simplified Chinese: it follows Obsidian's interface language by default, and you can change it from **Language** at the top of the settings page. Other on-screen controls are currently in Simplified Chinese.
 
@@ -206,6 +213,7 @@ The plugin works locally inside Obsidian. Its settings page supports English and
 - Apply dashed, dotted, or borderless outlines and adjust border thickness.
 - Style edges with dashed, wavy, or animated flowing lines and adjust their thickness.
 - Inherit a colored node's color when dragging a new edge from it.
+- **Inherit the exit node's color (new, mutually exclusive)**: under **Settings → Style enhancements → Edges inherit exit node color**, new edges inherit the color of the destination (exit) node they finally connect to, ignoring the source color. A red node connected to blue, purple, and green exits produces blue, purple, and green edges. If the final exit is uncolored, the edge stays at its native default and any preview color picked up while passing over other colored nodes is cleared. Only new edges are affected. Turning this on automatically turns off the original source-color option, and vice versa; either or both may be off.
 - Add your own palette to Obsidian's native color picker.
 - Customize the default colors of uncolored node borders, group borders, and edges with arrowheads separately for dark and light themes. A master switch and separate dark/light switches are all off by default. Each theme offers an optional shared default color plus individual colors for nodes, groups, and edges; precedence is **individual color > shared color > native default**. Each theme also has an independent **top-left group label background** color: it only changes the small background behind the name of uncolored groups, does not follow the shared color, stays native when blank, and automatically chooses higher-contrast pure black or pure white label text. Colored groups keep their own label colors, and Domain-mode centered titles are unaffected. Only opaque `#RGB` or `#RRGGBB` hex values are accepted. Once entry is complete, both the field and the saved value are normalized to lowercase six-digit hex. Whitespace is ignored and removed as you type, and a missing `#` is added as soon as the color is complete, so `# CD5C5C` and `CD5C5C` both end up as `#cd5c5c` and apply normally. Unfinished prefixes do not show an error while you type; only invalid characters or too many digits are marked. Invalid text never takes effect, and leaving a field blank clears that override. Click the small swatch beside a text field to open the native color picker; the chosen color is written back to the field and applied immediately. Swatches still use solid, dashed, and hatched styles for custom, inherited, and native colors. The light theme prefills shared `#000000`; dark-theme colors start blank and should be chosen brighter than the canvas background. Colored elements, borderless nodes, border and line styles, thickness, search-hit highlighting, native selection thickening, opacity, and Domain-mode show/hide rules remain unchanged. This is display-only and never writes canvas data; turning a switch off restores native colors while keeping the entered values.
 - **Bulk-recolor edges in the current canvas**: under Settings → Home, **Bulk-recolor edges in the current canvas** is its own group card below Default color customization rather than sharing that card. Two actions are always shown as indented child rows beneath its switch, with a left guide line showing their parent. While that switch is off, both child rows stay visible but are dimmed and disabled; turn it on to use them. They reset every edge in the current canvas to Obsidian’s native default color, or set every edge to one custom color. **Choose color** opens the system color picker; after you confirm a color, all edges change immediately and the picker closes, leaving only the button and a result message. This changes actual edge colors in the current canvas (not the plugin’s default-color settings), is written to the canvas file, and the whole batch can be undone as one native undo step. Read-only canvases are not modified.

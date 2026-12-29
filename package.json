@@ -1,6 +1,6 @@
 {
   "name": "tommyuan-canvas-enhancer",
-  "version": "0.25.0",
+  "version": "0.26.0",
   "private": true,
   "license": "MIT",
   "description": "Enhance Canvas with custom fonts, deeper backgrounds, node/edge styles, default colors, group labels, bulk edge recoloring, Domain titles, zoom, snapping, marquee selection, text tools, locks, minimap, search, and HD PNG export.",
@@ -18,12 +18,13 @@
     "build": "node esbuild.config.mjs",
     "dev": "node esbuild.config.mjs --watch",
     "lint": "eslint .",
-    "test": "node --test tests/high-res-export-plan.test.mjs tests/group-export-selection.test.mjs tests/marquee-edges.test.mjs tests/outline-colors.test.mjs tests/group-lock-fit.test.mjs",
+    "test": "node --test tests/high-res-export-plan.test.mjs tests/group-export-selection.test.mjs tests/marquee-edges.test.mjs tests/outline-colors.test.mjs tests/group-lock-fit.test.mjs tests/edge-color-inheritance.test.mjs",
     "test:group-export": "node --test tests/group-export-selection.test.mjs",
     "test:marquee-edges": "node --test tests/marquee-edges.test.mjs",
     "test:export-plan": "node --test tests/high-res-export-plan.test.mjs",
     "test:outline-colors": "node --test tests/outline-colors.test.mjs",
     "test:group-lock": "node --test tests/group-lock-fit.test.mjs",
+    "test:edge-color-inheritance": "node --test tests/edge-color-inheritance.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

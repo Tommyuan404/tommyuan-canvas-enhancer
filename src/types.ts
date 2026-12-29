@@ -168,6 +168,8 @@ export interface CanvasEnhancerSettings {
   hdExportQuality: HdExportQuality;
   /** 从有颜色的节点拖出连线时继承节点颜色 */
   inheritEdgeColor: boolean;
+  /** 从节点拖出连线并连接到有颜色的终点（出口）节点时继承终点颜色；与 inheritEdgeColor 互斥 */
+  inheritEdgeTargetColor: boolean;
   /** 自定义默认轮廓颜色总开关（默认 false）；只影响显示，不写入画布数据 */
   enableOutlineColorCustomization: boolean;
   /** 是否在深色主题应用自定义默认轮廓颜色（默认 false） */

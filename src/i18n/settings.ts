@@ -58,6 +58,7 @@ export interface SettingsText {
   nodeStyles: SettingCopy;
   edgeStyles: SettingCopy;
   inheritEdgeColor: SettingCopy;
+  inheritEdgeTargetColor: SettingCopy;
   extendedColorPicker: SettingCopy;
   customColors: SettingCopy;
   outlineColorsHeading: string;
@@ -224,7 +225,11 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     },
     inheritEdgeColor: {
       name: '连线继承节点颜色',
-      desc: '从彩色节点拖出新连线时，自动继承该节点的颜色；不改已有连线。',
+      desc: '从彩色节点拖出新连线时，自动继承起点节点的颜色；不改已有连线。与「连线继承出口节点颜色」互斥，开启其中一项会自动关闭另一项。',
+    },
+    inheritEdgeTargetColor: {
+      name: '连线继承出口节点颜色',
+      desc: '从节点拖出新连线并连接到有颜色的终点（出口）节点时，自动继承终点节点的颜色，起点颜色不参与；终点未设色时保持默认。不改已有连线。与「连线继承节点颜色」互斥，开启其中一项会自动关闭另一项。',
     },
     extendedColorPicker: {
       name: '扩充画布颜色选择器',
@@ -605,7 +610,11 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
     },
     inheritEdgeColor: {
       name: 'Inherit node color for edges',
-      desc: 'New edges dragged from a colored node inherit its color. Existing edges are untouched.',
+      desc: 'New edges dragged from a colored node inherit the source node\'s color. Existing edges are untouched. Mutually exclusive with "Edges inherit exit node color": turning on either one turns off the other.',
+    },
+    inheritEdgeTargetColor: {
+      name: 'Edges inherit exit node color',
+      desc: 'New edges dragged onto a colored destination (exit) node inherit that node\'s color instead of the source color. If the destination is uncolored, the edge stays at its default color. Existing edges are untouched. Mutually exclusive with "Inherit node color for edges": turning on either one turns off the other.',
     },
     extendedColorPicker: {
       name: 'Extended canvas color picker',

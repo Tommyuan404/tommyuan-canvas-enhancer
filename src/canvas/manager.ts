@@ -97,6 +97,10 @@ import {
   OUTLINE_VARIABLE_NAMES,
   resolveOutlineColorPlan,
 } from './outline-colors';
+import {
+  resolveEdgeColorInheritanceMode,
+  resolveInheritedEdgeColor,
+} from './edge-color-inheritance';
 
 type AnyFn = (...args: unknown[]) => unknown;
 
@@ -182,6 +186,8 @@ export interface CanvasState {
   origMarqueeGetIntersectingNodes?: AnyFn | null;
   /** 正在进行的原生空白处拖框；仅在鼠标按住拖框期间存在。 */
   marqueeEdgeDrag?: MarqueeEdgeDragState | null;
+  /** 出口节点颜色继承：本次拖拽新建、等待落到最终终点后再着色的临时连线。 */
+  pendingTargetEdgeColors?: CanvasEdgeLike[];
   extendedZoomBypass: boolean;
   wheelTarget?: EventTarget | null;
   wheelHandler?: ((ev: Event) => void) | null;
@@ -313,6 +319,7 @@ export class CanvasManager {
       origSetDragging: null,
       origMarqueeGetIntersectingNodes: null,
       marqueeEdgeDrag: null,
+      pendingTargetEdgeColors: [],
       extendedZoomBypass: false,
       wheelTarget: null,
       wheelHandler: null,
@@ -423,7 +430,7 @@ export class CanvasManager {
       return result;
     };
 
-    // 从有颜色的节点拖出新连线时，继承源节点颜色
+    // 新连线颜色继承：起点模式在创建时着色；出口（终点）模式在拖拽结束时按最终终点着色。
     const originalAddEdge = canvas.addEdge?.bind(canvas);
     if (typeof originalAddEdge === 'function') {
       state.origAddEdge = originalAddEdge as unknown as AnyFn;
@@ -1380,6 +1387,7 @@ export class CanvasManager {
       }
     }
     state.marqueeEdgeDrag = null;
+    state.pendingTargetEdgeColors = [];
     if (state.origHandleDragToSelect) {
       try {
         canvas.handleDragToSelect = state.origHandleDragToSelect;
@@ -1712,6 +1720,8 @@ export class CanvasManager {
       if (!dragging) {
         const current = manager.states.get(this);
         if (current?.marqueeEdgeDrag) current.marqueeEdgeDrag = null;
+        // 先于原生拖拽结束后的 requestSave / 历史记录写入最终继承色，避免多出一次可撤销步骤。
+        manager.finalizePendingTargetEdgeColors(this);
       }
       return result;
     };
@@ -2194,26 +2204,72 @@ export class CanvasManager {
   }
 
   private maybeInheritEdgeColor(canvas: CanvasLike, edge: CanvasEdgeLike): void {
-    if (!this.plugin.settings.inheritEdgeColor) return;
+    const mode = resolveEdgeColorInheritanceMode(this.plugin.settings);
+    if (mode === 'none') return;
     if (!edge || !edge.from || !edge.to) return;
     // 已经存在的边（粘贴、导入等）不处理
     if (canvas.edges.has(edge.id)) return;
     const fromNode = edge.from.node;
-    if (!fromNode || !fromNode.color) return;
+    if (!fromNode) return;
     // 源节点必须是画布中的真实节点，而不是占位节点
     if (canvas.nodes.get(fromNode.id) !== fromNode) return;
     const toNode = edge.to.node;
     // 目标是真实节点时说明不是拖拽创建中的临时边（粘贴/导入的边两端都是真实节点）
     if (toNode && canvas.nodes.get(toNode.id) === toNode) return;
     if (edge.color) return;
+
+    if (mode === 'source') {
+      const color = resolveInheritedEdgeColor(mode, { from: fromNode.color });
+      if (!color) return;
+      this.applyInheritedEdgeColor(edge, color);
+      return;
+    }
+
+    // 出口（终点）模式：拖拽开始时终点还是临时占位节点，且悬停途经其他节点时
+    // 原生会不断改写 edge.to 并留下预览色。必须等拖拽结束，再按最终终点统一着色 / 清除预览色。
+    const state = this.states.get(canvas);
+    const pending = state?.pendingTargetEdgeColors;
+    if (pending && !pending.includes(edge)) pending.push(edge);
+  }
+
+  /** 把连线颜色写为指定值；空字符串表示恢复原生未设色。 */
+  private applyInheritedEdgeColor(edge: CanvasEdgeLike, color: string): void {
     try {
       if (typeof edge.setColor === 'function') {
-        edge.setColor(fromNode.color);
+        edge.setColor(color);
       } else {
-        edge.color = fromNode.color;
+        edge.color = color;
+        edge.canvas?.requestFrame?.();
       }
     } catch (err) {
       this.reportError(err);
+    }
+  }
+
+  /**
+   * 原生结束连线拖拽（canvas.setDragging(false)）时调用，且早于原生本次创建的保存与历史记录。
+   * 此时 edge.to.node 已是最终落点：有颜色就继承终点色，未设色则清掉途经节点留下的预览色。
+   */
+  private finalizePendingTargetEdgeColors(canvas: CanvasLike): void {
+    const state = this.states.get(canvas);
+    const pending = state?.pendingTargetEdgeColors;
+    if (!pending || pending.length === 0) return;
+    const edges = pending.splice(0);
+    if (resolveEdgeColorInheritanceMode(this.plugin.settings) !== 'target') return;
+    for (const edge of edges) {
+      try {
+        if (canvas.edges.get(edge.id) !== edge) continue;
+        const toNode = edge.to?.node;
+        const targetIsReal = !!toNode && canvas.nodes.get(toNode.id) === toNode;
+        const desired = resolveInheritedEdgeColor('target', {
+          to: targetIsReal ? toNode.color : '',
+        });
+        const current = resolveInheritedEdgeColor('source', { from: edge.color });
+        if (current === desired) continue;
+        this.applyInheritedEdgeColor(edge, desired);
+      } catch (err) {
+        this.reportError(err);
+      }
     }
   }
 
