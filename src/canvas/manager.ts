@@ -45,7 +45,9 @@ import {
   writeGroupLock,
 } from './group-lock';
 import {
+  AltClickIntakePlan,
   AltClickIntakeTarget,
+  planAltClickLockedGroupDetach,
   planAltClickLockedGroupIntake,
 } from './alt-click-group-intake';
 import {
@@ -2497,6 +2499,10 @@ export class CanvasManager {
     ev.preventDefault();
     ev.stopPropagation();
 
+    // 成员一经移动，原锁定分组的边框就会原生同步扩展；必须先记录移动前的有效锁与几何，
+    // 之后才能根据落点是否还在原边框内，判断本次是留在组内、拉出还是转入另一个锁。
+    const lockTargets = this.captureAltClickLockTargets(canvas);
+
     let moved = false;
     for (const n of nodes) {
       const nx = Math.round(n.x + dx);
@@ -2506,32 +2512,31 @@ export class CanvasManager {
         moved = true;
       }
     }
-    let joined = false;
+    let membershipChanged = false;
     try {
-      // 即使取整后坐标没变（例如节点已位于锁定边框内但还不是成员），这次 Alt+点击仍是明确的并入操作。
-      joined = this.adoptAltClickedIntoLockedGroups(canvas, nodes, pos);
+      // 即使取整后坐标没变（例如节点已位于锁定边框内但还不是成员），这次 Alt+点击仍会明确校核成员关系。
+      membershipChanged = this.reconcileAltClickedLockedGroups(
+        canvas,
+        nodes,
+        pos,
+        lockTargets,
+      );
     } catch (err) {
       this.reportError(err);
     }
-    if (moved || joined) {
+    if (moved || membershipChanged) {
       if (typeof canvas.requestFrame === 'function') canvas.requestFrame();
       canvas.requestSave();
     }
   }
 
   /**
-   * Alt+点击移动完成后，把本次移动的节点、分组及其随行成员并入落点所在的已锁定分组。
-   * 只追加成员并保持原留白重算边框，不修改其他分组的锁记录；随普通拖动新增的节点仍不自动归属。
+   * 在 Alt+点击移动前拍摄有效锁定分组的原始边框、成员和留白。
+   * 复制粘贴产生、仍引用远处原节点的失效锁标记为不可用，既不作为接收方也不从中拉出成员。
    */
-  private adoptAltClickedIntoLockedGroups(
-    canvas: CanvasLike,
-    movedNodes: readonly CanvasNodeLike[],
-    destination: { x: number; y: number },
-  ): boolean {
-    if (this.plugin.settings.enableAltClickJoinLockedGroup === false) return false;
-    if (!this.plugin.settings.enableGroupLock) return false;
-    if (!movedNodes.length) return false;
-
+  private captureAltClickLockTargets(canvas: CanvasLike): AltClickIntakeTarget[] {
+    if (this.plugin.settings.enableAltClickJoinLockedGroup === false) return [];
+    if (!this.plugin.settings.enableGroupLock) return [];
     const tolerance = 0.001;
     const targets: AltClickIntakeTarget[] = [];
     for (const group of canvas.nodes.values()) {
@@ -2560,18 +2565,36 @@ export class CanvasManager {
         y: group.y,
         width: group.width,
         height: group.height,
-        lock,
+        lock: { ...lock, members: [...lock.members] },
         eligible,
       });
     }
+    return targets;
+  }
 
-    const plans = planAltClickLockedGroupIntake(
-      targets,
-      destination,
-      movedNodes.map((node) => node.id),
-    );
+  /**
+   * Alt+点击移动完成后校核移动内容与锁定分组的成员关系：
+   * - 落点在锁定分组的原始边框内：并入缺失的移动内容（含分组和随行成员）；
+   * - 落点在某个原本包含这些内容的锁定边框外：把它们从该分组拉出；
+   * - 从 A 直接落到 B：同一轮里先从 A 移除，再加入 B；
+   * - 普通拖动、原生添加和快捷键对齐不经过这里，仍不会自动改变成员关系。
+   */
+  private reconcileAltClickedLockedGroups(
+    canvas: CanvasLike,
+    movedNodes: readonly CanvasNodeLike[],
+    destination: { x: number; y: number },
+    targets: readonly AltClickIntakeTarget[],
+  ): boolean {
+    if (this.plugin.settings.enableAltClickJoinLockedGroup === false) return false;
+    if (!this.plugin.settings.enableGroupLock) return false;
+    if (!movedNodes.length || !targets.length) return false;
+    const movedIds = movedNodes.map((node) => node.id);
+    const detachPlans = planAltClickLockedGroupDetach(targets, destination, movedIds);
+    const intakePlans = planAltClickLockedGroupIntake(targets, destination, movedIds);
     let changed = false;
-    for (const plan of plans) {
+    const snapshotById = new Map(targets.map((target) => [target.id, target]));
+
+    for (const plan of detachPlans) {
       const group = canvas.nodes.get(plan.targetId);
       if (!group || !isGroupNode(group)) continue;
       const previousLock = readGroupLock(group);
@@ -2582,16 +2605,44 @@ export class CanvasManager {
         if (member) existingMembers.push(member);
       }
       const padding = this.resolveGroupLockPadding(group, previousLock, existingMembers);
-      writeGroupLock(group, plan.memberIds, padding);
-      this.groupLockPaddings.set(group, padding);
-
       const members: CanvasNodeLike[] = [];
       for (const id of plan.memberIds) {
         const member = canvas.nodes.get(id);
         if (member) members.push(member);
       }
       const bounds = lockedGroupBoundsForMembers(members, padding);
-      if (!bounds) continue;
+      if (!bounds) {
+        // 最后一个成员也被拉出：分组留在原位并自动解除锁定，不留下无法贴合成员的空锁。
+        const original = snapshotById.get(plan.targetId);
+        writeGroupLock(group, null);
+        this.groupLockPaddings.delete(group);
+        if (original) {
+          const geometryChanged =
+            group.x !== original.x ||
+            group.y !== original.y ||
+            group.width !== original.width ||
+            group.height !== original.height;
+          if (geometryChanged) {
+            group.x = original.x;
+            group.y = original.y;
+            group.width = original.width;
+            group.height = original.height;
+            if (typeof canvas.markMoved === 'function') {
+              canvas.markMoved(group);
+            } else {
+              group.render?.();
+              canvas.requestFrame?.();
+            }
+          }
+        }
+        canvas.markDirty?.(group);
+        this.syncGroupLockDecorations(canvas);
+        this.syncLockedGroupsContaining(canvas, group, new Set<string>());
+        changed = true;
+        continue;
+      }
+      writeGroupLock(group, plan.memberIds, padding);
+      this.groupLockPaddings.set(group, padding);
       const geometryChanged =
         group.x !== bounds.x ||
         group.y !== bounds.y ||
@@ -2612,10 +2663,59 @@ export class CanvasManager {
       // 成员列表写在 unknownData 里，需要标脏才会随本次 Alt+点击一起保存并进入历史记录。
       canvas.markDirty?.(group);
       changed = true;
-      // 若这个锁定分组本身还是更外层锁定分组的成员，外层边框也按同一份留白继续包住它。
+      // 若这个锁定分组本身还是更外层锁定分组的成员，外层边框也按剩余内容继续贴合。
       this.syncLockedGroupsContaining(canvas, group, new Set<string>());
     }
+
+    for (const plan of intakePlans) {
+      this.adoptAltClickLockIntake(canvas, plan);
+      changed = true;
+    }
     return changed;
+  }
+
+  /** 把已规划的新增成员写入一个原始锁定分组，并保持该分组自己的留白重新贴合边框。 */
+  private adoptAltClickLockIntake(canvas: CanvasLike, plan: AltClickIntakePlan): void {
+    const group = canvas.nodes.get(plan.targetId);
+    if (!group || !isGroupNode(group)) return;
+    const previousLock = readGroupLock(group);
+    if (!previousLock) return;
+    const existingMembers: CanvasNodeLike[] = [];
+    for (const id of previousLock.members) {
+      const member = canvas.nodes.get(id);
+      if (member) existingMembers.push(member);
+    }
+    const padding = this.resolveGroupLockPadding(group, previousLock, existingMembers);
+    writeGroupLock(group, plan.memberIds, padding);
+    this.groupLockPaddings.set(group, padding);
+
+    const members: CanvasNodeLike[] = [];
+    for (const id of plan.memberIds) {
+      const member = canvas.nodes.get(id);
+      if (member) members.push(member);
+    }
+    const bounds = lockedGroupBoundsForMembers(members, padding);
+    if (!bounds) return;
+    const geometryChanged =
+      group.x !== bounds.x ||
+      group.y !== bounds.y ||
+      group.width !== bounds.width ||
+      group.height !== bounds.height;
+    if (geometryChanged) {
+      group.x = bounds.x;
+      group.y = bounds.y;
+      group.width = bounds.width;
+      group.height = bounds.height;
+      if (typeof canvas.markMoved === 'function') {
+        canvas.markMoved(group);
+      } else {
+        group.render?.();
+        canvas.requestFrame?.();
+      }
+    }
+    canvas.markDirty?.(group);
+    // 若这个锁定分组本身还是更外层锁定分组的成员，外层边框也按同一份留白继续包住它。
+    this.syncLockedGroupsContaining(canvas, group, new Set<string>());
   }
 
   private maybeInheritEdgeColor(canvas: CanvasLike, edge: CanvasEdgeLike): void {

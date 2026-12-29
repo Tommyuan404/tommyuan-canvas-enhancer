@@ -160,3 +160,120 @@ test('stale locks and malformed geometry or destinations are ignored safely', ()
   assert.deepEqual(M.planAltClickLockedGroupIntake([good], { x: NaN, y: 150 }, ['x']), []);
   assert.deepEqual(M.planAltClickLockedGroupIntake([], { x: 650, y: 150 }, ['x']), []);
 });
+
+test('pulling one member outside removes only that member and leaves the rest in their original order', () => {
+  const locked = target('locked', [-620, -60, 830, 620], ['dc41', '17e7', 'f0e7']);
+  const plans = M.planAltClickLockedGroupDetach([locked], { x: 400, y: 200 }, ['f0e7']);
+  assert.deepEqual(plans, [
+    { targetId: 'locked', memberIds: ['dc41', '17e7'], removedIds: ['f0e7'] },
+  ]);
+  assert.deepEqual(locked.lock.members, ['dc41', '17e7', 'f0e7']);
+});
+
+test('a destination inside or on the original frame keeps membership and is not a pull-out', () => {
+  const locked = target('locked', [0, 0, 600, 300], ['a', 'b']);
+  for (const point of [
+    { x: 0, y: 0 },
+    { x: 600, y: 300 },
+    { x: 0, y: 150 },
+    { x: 599.9, y: 299.9 },
+    { x: 300, y: 1 },
+  ]) {
+    assert.deepEqual(M.planAltClickLockedGroupDetach([locked], point, ['b']), []);
+  }
+});
+
+test('moving a locked group as a whole never detaches its own children from its own lock', () => {
+  const moving = target('moving-lock', [0, 0, 300, 200], ['child-a', 'child-b']);
+  assert.deepEqual(
+    M.planAltClickLockedGroupDetach([moving], { x: 900, y: 800 }, ['moving-lock', 'child-a', 'child-b']),
+    [],
+  );
+  // 同一成员集合若落点仍在原框内，也不会重复并入自己的锁。
+  assert.deepEqual(M.planAltClickLockedGroupIntake([moving], { x: 150, y: 100 }, ['moving-lock', 'child-a']), []);
+});
+
+test('pulling out a nested group removes the group itself and every member carried with it', () => {
+  const outer = target('outer', [0, 0, 1000, 800], ['old', 'inner', 'child-a', 'child-b', 'leftover']);
+  const inner = target('inner', [100, 100, 400, 300], ['child-a', 'child-b']);
+  const plans = M.planAltClickLockedGroupDetach(
+    [outer, inner],
+    { x: 1500, y: 1200 },
+    ['inner', 'child-a', 'child-b'],
+  );
+  assert.deepEqual(plans, [
+    {
+      targetId: 'outer',
+      memberIds: ['old', 'leftover'],
+      removedIds: ['inner', 'child-a', 'child-b'],
+    },
+  ]);
+});
+
+test('pulling an ordinary member out of an inner lock can leave it inside the outer lock', () => {
+  const outer = target('outer', [0, 0, 1000, 800], ['outer-a', 'inner', 'member']);
+  const inner = target('inner', [100, 100, 400, 300], ['inner-b', 'member']);
+  // 落点 (700,400)：仍在外层内，但已离开内层原边框。
+  const detach = M.planAltClickLockedGroupDetach([outer, inner], { x: 700, y: 400 }, ['member']);
+  assert.deepEqual(detach, [
+    { targetId: 'inner', memberIds: ['inner-b'], removedIds: ['member'] },
+  ]);
+  const intake = M.planAltClickLockedGroupIntake([outer, inner], { x: 700, y: 400 }, ['member']);
+  // member 原本就是外层的直接成员，不需要重复添加，也没有加入已经离开的内层。
+  assert.deepEqual(intake, []);
+});
+
+test('overlapping locks release a shared member only where the destination is outside their original frame', () => {
+  const outer = target('outer', [0, 0, 1000, 800], ['a', 'shared']);
+  const inner = target('inner', [200, 100, 300, 250], ['shared', 'b']);
+  const outsideBoth = M.planAltClickLockedGroupDetach([outer, inner], { x: 1200, y: 500 }, ['shared']);
+  assert.deepEqual(outsideBoth, [
+    { targetId: 'outer', memberIds: ['a'], removedIds: ['shared'] },
+    { targetId: 'inner', memberIds: ['b'], removedIds: ['shared'] },
+  ]);
+  const onlyInner = M.planAltClickLockedGroupDetach([outer, inner], { x: 700, y: 400 }, ['shared']);
+  assert.deepEqual(onlyInner, [
+    { targetId: 'inner', memberIds: ['b'], removedIds: ['shared'] },
+  ]);
+  const insideBoth = M.planAltClickLockedGroupDetach([outer, inner], { x: 350, y: 220 }, ['shared']);
+  assert.deepEqual(insideBoth, []);
+});
+
+test('a direct transfer detaches from the source lock and is planned for intake by the destination lock', () => {
+  const source = target('source', [0, 0, 400, 300], ['moved-member', 'remain']);
+  const destination = target('destination', [1000, 0, 600, 400], ['host']);
+  const moved = ['moved-member', 'carried-group'];
+  const detach = M.planAltClickLockedGroupDetach([source, destination], { x: 1250, y: 200 }, moved);
+  const intake = M.planAltClickLockedGroupIntake([source, destination], { x: 1250, y: 200 }, moved);
+  assert.deepEqual(detach, [
+    { targetId: 'source', memberIds: ['remain'], removedIds: ['moved-member'] },
+  ]);
+  assert.deepEqual(intake, [
+    {
+      targetId: 'destination',
+      memberIds: ['host', 'moved-member', 'carried-group'],
+      addedIds: ['moved-member', 'carried-group'],
+    },
+  ]);
+});
+
+test('pulling out the final members returns an empty membership so the emptied lock can be released', () => {
+  const locked = target('locked', [0, 0, 400, 300], ['a', 'b']);
+  assert.deepEqual(M.planAltClickLockedGroupDetach([locked], { x: -300, y: -200 }, ['a', 'b']), [
+    { targetId: 'locked', memberIds: [], removedIds: ['a', 'b'] },
+  ]);
+});
+
+test('detach ignores nonmembers, stale locks, malformed inputs and duplicate moved ids', () => {
+  const locked = target('locked', [0, 0, 400, 300], ['a', 'b']);
+  assert.deepEqual(M.planAltClickLockedGroupDetach([locked], { x: 900, y: 900 }, ['not-a-member']), []);
+  assert.deepEqual(M.planAltClickLockedGroupDetach([locked], { x: 900, y: 900 }, ['a', 'a', '', null]), [
+    { targetId: 'locked', memberIds: ['b'], removedIds: ['a'] },
+  ]);
+  const stale = target('stale', [0, 0, 400, 300], ['other'], { eligible: false });
+  assert.deepEqual(M.planAltClickLockedGroupDetach([stale], { x: 900, y: 900 }, ['other']), []);
+  assert.deepEqual(M.planAltClickLockedGroupDetach([locked], { x: NaN, y: 900 }, ['a']), []);
+  assert.deepEqual(M.planAltClickLockedGroupDetach([locked], { x: 900, y: 900 }, []), []);
+  const bad = target('bad', [0, 0, Infinity, 300], ['c']);
+  assert.deepEqual(M.planAltClickLockedGroupDetach([bad], { x: 900, y: 900 }, ['c']), []);
+});

@@ -386,8 +386,8 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
       desc: '选中节点后，按住 Alt 点击白板空白处，将所选节点移动到点击位置。',
     },
     altClickJoinLockedGroup: {
-      name: 'Alt + 点击并入锁定分组',
-      desc: '使用 Alt + 点击移动节点或分组时，如果落点在现有已锁定分组的边框内，自动把本次移动的节点、分组及随行成员并入该锁定分组，并按它原有的留白重新贴合边框；无需解锁再重新锁定。只影响 Alt + 点击移动，普通拖动或新增的节点不会自动并入。需同时开启「Alt + 点击移动节点」和「锁定分组成员」。',
+      name: 'Alt + 点击并入／拉出锁定分组',
+      desc: '用 Alt + 点击移动节点或分组时，按落点自动校核成员关系：落在已锁定分组边框内，就把本次移动的节点、分组及随行成员并入并按原留白贴合边框；从已锁定分组中移出并落在原边框之外，就把本次移动的内容从原分组拉出，原边框按剩余成员重新贴合；落到另一个锁定分组内则直接转过去。无需解锁再重新锁定；选中已锁定的整个分组移动时，不会拆散它自己的内部成员。最后一个成员被拉出后，空分组留在原位并自动解除锁定。只影响 Alt + 点击，普通拖动、原生添加或快捷键对齐不会改变成员关系。需同时开启「Alt + 点击移动节点」和「锁定分组成员」。',
     },
     connectionSnapEnhance: {
       name: '连线时增强节点吸附范围',
@@ -783,8 +783,8 @@ export const SETTINGS_TEXT: Record<ResolvedLanguage, SettingsText> = {
       desc: 'With nodes selected, hold Alt and click an empty canvas spot to move the selection there.',
     },
     altClickJoinLockedGroup: {
-      name: 'Alt-click into a locked group',
-      desc: 'When moving nodes or groups with Alt-click, dropping inside an existing locked group also adds the moved nodes, groups, and their carried members to that lock and refits its frame with the lock padding. No unlocking or relocking is needed. Only Alt-click movement is affected; ordinary drags and newly added nodes do not join automatically. Requires both Alt-click to move nodes and Group membership lock.',
+      name: 'Alt-click to join or pull out of locked groups',
+      desc: 'Alt-click movement now updates locked membership from the destination. Drop inside a locked frame to add the moved nodes, groups, and carried members to that lock and refit it with its original padding. Drop outside when moving content out of a locked group to remove those moved items from the source lock and refit the frame around the remaining members. Dropping into another locked group transfers them directly. No unlocking or relocking is needed. Moving an entire locked group keeps its own members together. When the last member leaves, the empty group stays where it was and is unlocked automatically. Only Alt-click is affected; ordinary drags, native additions, and alignment shortcuts leave membership unchanged. Requires both Alt-click to move nodes and Group membership lock.',
     },
     connectionSnapEnhance: {
       name: 'Stronger node snapping while connecting edges',

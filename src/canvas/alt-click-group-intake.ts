@@ -27,6 +27,14 @@ export interface AltClickIntakePlan {
   addedIds: string[];
 }
 
+export interface AltClickDetachPlan {
+  targetId: string;
+  /** 移出后仍留在目标分组中的成员 id；为空表示最后一个成员也已移出。 */
+  memberIds: string[];
+  /** 本次从目标锁记录中移除的成员 id。 */
+  removedIds: string[];
+}
+
 function validRect(target: AltClickIntakeTarget): boolean {
   return (
     [target.x, target.y, target.width, target.height].every(
@@ -98,6 +106,71 @@ export function planAltClickLockedGroupIntake(
     }
     if (addedIds.length === 0) continue;
     plans.push({ targetId: target.id, memberIds, addedIds });
+  }
+  return plans;
+}
+
+/**
+ * 规划一次 Alt+点击移动结束后，要把哪些移动内容从哪些已锁定分组中拉出。
+ *
+ * - 只处理移动前有效、且自身没有随本次操作一起被移动的锁定分组；
+ * - 落点仍在该分组移动前的边框内：不算拉出，保持原成员关系（即使点击只挪了一点）；
+ * - 落点已在边框外：把本次一起移动的内容从成员名单中移除。选中的已锁定分组自身
+ *   被整体移动时，不会把自己的内部成员从自己的锁里移除；但若它同时是更外层锁定
+ *   分组的成员，则可以从外层拉出；
+ * - 一个普通成员若同时属于多个重叠的锁，只从落点不在其范围内的那些锁中移除；
+ *   落在另一个锁定分组内时，由并入规划把它加入新分组，实现直接转移；
+ * - 全部成员都被拉出时返回空 memberIds，由管理器解除这个空分组的锁。
+ *
+ * 调用方需传入移动开始前的锁快照，否则成员移动时原分组边框已同步扩展，无法判断落点
+ * 是在原边框之外。
+ */
+export function planAltClickLockedGroupDetach(
+  targets: readonly AltClickIntakeTarget[],
+  destination: AltClickIntakePoint,
+  movedIds: readonly string[],
+): AltClickDetachPlan[] {
+  if (
+    !destination ||
+    !Number.isFinite(destination.x) ||
+    !Number.isFinite(destination.y)
+  ) {
+    return [];
+  }
+  const movingSet = new Set<string>();
+  for (const id of movedIds) {
+    if (typeof id === 'string' && id) movingSet.add(id);
+  }
+  if (movingSet.size === 0) return [];
+
+  const plans: AltClickDetachPlan[] = [];
+  for (const target of targets) {
+    if (!target || typeof target.id !== 'string' || !target.id) continue;
+    if (!target.lock || movingSet.has(target.id) || target.eligible === false) continue;
+    if (!validRect(target)) continue;
+    const inside =
+      destination.x >= target.x &&
+      destination.x <= target.x + target.width &&
+      destination.y >= target.y &&
+      destination.y <= target.y + target.height;
+    if (inside) continue;
+
+    const memberIds: string[] = [];
+    const removedIds: string[] = [];
+    const removedSet = new Set<string>();
+    for (const id of target.lock.members) {
+      if (typeof id !== 'string' || !id || id === target.id) continue;
+      if (movingSet.has(id)) {
+        if (!removedSet.has(id)) {
+          removedSet.add(id);
+          removedIds.push(id);
+        }
+        continue;
+      }
+      if (!memberIds.includes(id)) memberIds.push(id);
+    }
+    if (removedIds.length === 0) continue;
+    plans.push({ targetId: target.id, memberIds, removedIds });
   }
   return plans;
 }

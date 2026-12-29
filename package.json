@@ -1,6 +1,6 @@
 {
   "name": "tommyuan-canvas-enhancer",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "private": true,
   "license": "MIT",
   "description": "Enhance Canvas with custom fonts, deeper backgrounds, node/edge styles, default colors, group labels, bulk edge recoloring, Domain titles, zoom, snapping, marquee selection, text tools, locks, minimap, search, and HD PNG export.",
